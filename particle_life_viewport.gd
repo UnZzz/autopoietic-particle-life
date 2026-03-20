@@ -18,24 +18,24 @@ var uniforms : Array[RDUniform]
 
 
 var basic_particle_count = 512
-var basic_particle_species_count = 2
+var basic_particle_species_count = 4
 
 func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
 	var random_data = DataGenerator.get_random_data(basic_particle_count, basic_particle_species_count, 2000.0)
 	
-	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,0.0001, 0.001)
-	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,0.1,5)
+	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,100, 1000)
+	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,0.1,0.9)
 	
 	#var interaction_materix = PackedFloat32Array([
-		#2000, 0.0003, 0.0003, 200
+		#20000, 0.0003, 0.0003, 20000
 	#])
 	#
 	#var interaction_materix2 = PackedFloat32Array([
-		#2, 10, 10, 2
+		#1, 1, 1, 1
 	#])
-	
+	#
 	var inputs = [
 		random_data.positions,
 		random_data.velocities,
@@ -128,7 +128,7 @@ func run_simulation():
 
 	mode = mode + 1
 	mode %= 2
-	print(mode)
+	#print(mode)
 		
 		
 	

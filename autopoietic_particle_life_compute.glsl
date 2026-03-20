@@ -122,9 +122,8 @@ float apply_force(float stable_distance_ratio, float f, float dist, float soften
     // 防止过小的力导致数值不稳定
     if (abs(f) < 0.001) return 0.0;
 
-    
-    float interaction_force = -cos(dist * PI * stable_distance_ratio) * f;
-    if(dist > 1/stable_distance_ratio){
+    float interaction_force = -cos(dist * PI * 1.0/(2.0 * stable_distance_ratio)) * f;
+    if(dist > stable_distance_ratio){
         interaction_force = f;
     }
 
