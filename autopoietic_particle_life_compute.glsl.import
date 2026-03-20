@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c8viqdky0mbmg"
+path="res://.godot/imported/autopoietic_particle_life_compute.glsl-f3c02e09c9afab71bdf549251d6e12e6.res"
+
+[deps]
+
+source_file="res://autopoietic_particle_life_compute.glsl"
+dest_files=["res://.godot/imported/autopoietic_particle_life_compute.glsl-f3c02e09c9afab71bdf549251d6e12e6.res"]
+
+[params]
+

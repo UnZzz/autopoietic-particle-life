@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://b2yj5eyuxxynd"]
+
+[node name="Control" type="Control" unique_id=33557378]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HSplitContainer" type="HSplitContainer" parent="." unique_id=1239359042]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+split_offsets = PackedInt32Array(169, 1252)
+split_offset = 169
+
+[node name="Panel" type="Panel" parent="HSplitContainer" unique_id=468386343]
+custom_minimum_size = Vector2(480, 0)
+layout_mode = 2
+
+[node name="Panel2" type="Panel" parent="HSplitContainer" unique_id=16784802]
+layout_mode = 2
+
+[node name="Panel3" type="Panel" parent="HSplitContainer" unique_id=831552477]
+layout_mode = 2

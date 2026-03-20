@@ -1,0 +1,305 @@
+#[compute]
+#version 450
+
+// Invocations in the (x, y, z) dimension
+layout(local_size_x = 4, local_size_y = 1, local_size_z = 1) in;
+
+struct MyVec2 { vec2 v; };
+
+// A binding to the buffer we create in our script
+layout(set = 0, binding = 0, std430) buffer BasicParticlePosBuffer {
+    MyVec2 data[];
+}
+basic_particle_pos_buffer; // 存储基础粒子的位置，index计算时需要考虑basic_particle_species_count和basic_particle_count，即index = particle_id * basic_particle_species_count + species_id
+
+// A binding to the buffer we create in our script
+layout(set = 0, binding = 1, std430) buffer BasicParticleVelBuffer {
+    MyVec2 data[];
+}
+basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要考虑basic_particle_species_count和basic_particle_count，即index = particle_id * basic_particle_species_count + species_id
+
+// layout(set = 0, binding = 2, std430) buffer BasicParticleIsExistBuffer {
+//     int data[];
+// }
+// basic_particle_is_exist_buffer; // 0 = not exist, 1 = exist
+
+
+
+
+// layout(set = 0, binding = 3, std430) buffer CompoundParticlePosBuffer {
+//     MyVec2 data[];
+// }
+// compound_particle_pos_buffer;
+
+// // A binding to the buffer we create in our script
+// layout(set = 0, binding = 4, std430) buffer CompoundParticleVelBuffer {
+//     MyVec2 data[];
+// }
+// compound_particle_vel_buffer;
+
+// layout(set = 0, binding = 5, std430) buffer CompoundSpeciesBuffer { int data[]; }   
+// compound_species_buffer;
+
+// layout(set = 0, binding = 6, std430) buffer CompoundParticleLifeTimeBuffer {
+//     float data[];
+// }
+// compound_particle_lifetime_buffer; 
+// // 存储复合粒子已经存在的时间，用于控制复合粒子的生命周期，单位可以是仿真步数或者秒，具体取决于仿真参数设置
+// // index = compound_id (0 到 compound_particle_count-1)
+// // 当时间归零时，对应的exist_buffer中的值改为0，并恢复组成该复合粒子的基础粒子在exist_buffer中的值，
+// // 其位置以及速度根据当前组成该复合粒子的基础粒子的位置以及速度来设置
+
+
+// layout(set = 0, binding = 7, std430) buffer CompoundParticleIsExistBuffer {
+//     int data[];
+// } // 0 = not exist, 1 = exist
+// compound_particle_is_exist_buffer; 
+// // 存储复合粒子是否存在的信息，0表示不存在，1表示存在
+// // index = compound_id (0 到 compound_particle_count-1)
+
+// layout(set = 0, binding = 8, std430) buffer CompoundParticleComponentBuffer {
+//     int data[];
+// }
+// compound_particle_component_buffer;
+// // 存储复合粒子由哪些具体索引的基础粒子组成
+// // index = compound_id * basic_particle_species_count + species_slot
+// // 其中species_slot范围为 0 到 (basic_particle_species_count-1)
+// // -1表示该species_slot中不包含任何基础粒子
+// // 假设每种基础粒子最多用一个槽位来组成复合粒子，所以每个复合粒子占用basic_particle_species_count个int值
+
+
+
+// layout(set = 0, binding = 9, std430) buffer SynthesisMatrixBuffer {
+//     int data[];
+// } // 合成配方信息，1表示对应的基础粒子种类在合成中需要存在，0表示不需要存在, 每个配方占用basic_particle_species_count个int值，配方数量等于compound_particle_species_count
+// synthesis_matrix_buffer; // [i][j] i值为复合粒子种类，j值为基础粒子种类, value=1表示该基础粒子种类在合成该复合粒子时需要存在，value=0表示不需要存在
+
+// layout(set = 0, binding = 10, std430) buffer SynthesisMapBuffer {
+//     int data[];
+// }
+// synthesis_map_buffer; // 记录哪个种类的复合粒子可以合成哪个种类的复合粒子
+// // 当所有需要的基础粒子都位于复合粒子的可合成范围内部后，再周围的可合成范围内随机选择一个位置和方向生成一个新的复合粒子。并且把原来的基础粒子标记为不存在，也就是 is_exist_buffer中对应位置的值改为0，并把原来的基础粒子的索引保存到 compound_particle_component_buffer 中
+
+// layout(set = 0, binding = 11, std430) buffer CompoundInitialVelocityBuffer {
+//     float data[];
+// }
+// compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
+
+layout(set = 0, binding = 2, std430) buffer InteractionMatrixBuffer {
+    float data[];
+}
+particle_interaction_matrix_buffer_1; //决定两个粒子之间稳定距离，但是数值并不是距离值, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
+
+layout(set = 0, binding = 3, std430) buffer InteractionMatrixBuffer2 {
+    float data[];
+}
+particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
+
+
+layout(set = 0, binding = 4, rgba32f) uniform image2D OUTPUT_TEXTURE;
+
+layout(push_constant, std430) uniform Params {
+    float mode;
+	float camera_center_x;
+	float camera_center_y;
+	float zoom;
+
+    float basic_particle_count; //单个种类基础粒子数量
+    float basic_particle_species_count; //基础粒子种类数量，总共粒子数量 = basic_particle_count * basic_particle_species_count
+    float basic_particle_radius;
+    float image_size; // 添加缺失的image_size字段
+
+    float compound_particle_count; //复合粒子总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
+    float compound_particle_species_count; //复合粒子种类数量
+    float compound_particle_radius;
+    float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
+} params;
+
+// Apply a softened and capped force
+float apply_force(float stable_distance_ratio, float f, float dist, float softening, float max_force) {
+    float PI = 3.14159265;
+
+    // 防止过小的力导致数值不稳定
+    if (abs(f) < 0.001) return 0.0;
+
+    
+    float interaction_force = -cos(dist * PI * stable_distance_ratio) * f;
+    if(dist > 1/stable_distance_ratio){
+        interaction_force = f;
+    }
+
+    // 再做软化和限幅，避免近距离数值爆炸 dist * dist + softening * softening
+    float softened_dist = sqrt( softening * dist * dist);
+    float force_mag = interaction_force / softened_dist;
+
+    return clamp(force_mag, -max_force, max_force);
+}
+
+// Simple 2D hash to make a pseudo-random direction from particle IDs
+vec2 random_dir(uint a, uint b) {
+    uint seed = a * 1664525u + b * 1013904223u; // LCG mix
+    float ang = float(seed % 6283u) * 0.001f;   // ~0 to ~2pi
+    return vec2(cos(ang), sin(ang));
+}
+
+
+void draw_circle(vec2 center, float radius, vec4 color) {
+    ivec2 min_pix = ivec2(floor(center - radius));
+    ivec2 max_pix = ivec2(ceil(center + radius));
+    
+    // 添加边界限制，防止越界访问
+    int image_size_int = int(params.image_size);
+    min_pix = max(min_pix, ivec2(0));
+    max_pix = min(max_pix, ivec2(image_size_int - 1));
+    
+    for (int x = min_pix.x; x <= max_pix.x; x++) {
+        for (int y = min_pix.y; y <= max_pix.y; y++) {
+            vec2 p = vec2(x, y);
+            if (length(p - center) <= radius) {
+                // 再次确认坐标在范围内
+                if (x >= 0 && x < image_size_int && y >= 0 && y < image_size_int) {
+                    imageStore(OUTPUT_TEXTURE, ivec2(x, y), color);
+                }
+            }
+        }
+    }
+}
+
+// 获取指定种类的颜色
+vec3 get_species_color(int species) {
+    int s = species % 8; // 支持最多8种不同颜色
+    if (s == 0) return vec3(1.0, 0.0, 0.0);      // 鲜红色
+    else if (s == 1) return vec3(0.0, 1.0, 0.0); // 鲜绿色  
+    else if (s == 2) return vec3(0.0, 0.0, 1.0); // 鲜蓝色
+    else if (s == 3) return vec3(1.0, 1.0, 0.0); // 黄色
+    else if (s == 4) return vec3(1.0, 0.0, 1.0); // 紫红色
+    else if (s == 5) return vec3(0.0, 1.0, 1.0); // 青色
+    else if (s == 6) return vec3(1.0, 0.5, 0.0); // 橙色
+    else return vec3(0.5, 0.0, 1.0);             // 紫色
+}
+
+void run_sim(){
+    // if (params.mode != 0.0) return;
+
+    uint id = gl_GlobalInvocationID.x;
+    uint base_count = uint(params.basic_particle_count);
+    uint species_count = uint(params.basic_particle_species_count);
+    if (id >= base_count) return;
+
+    // 总粒子数 = 基础粒子数量 * 种类数量
+    uint total_particles = base_count * species_count;
+
+    // 缺省仿真参数（当前 push constant 中未提供）
+    float dt = 0.5;
+    float damping = 0.9;
+    float interaction_radius = max(params.basic_particle_radius * 800.0, 1.0);
+    float collision_radius = max(params.basic_particle_radius, 0.5);
+    float collision_strength = 3.0;
+    float force_softening = 0.1;
+    float max_force = 8.0;
+    float max_velocity = max(params.basic_particle_radius * 30.0, 20.0);
+
+    for (uint species = 0u; species < species_count; species++) {
+        uint index = id * species_count + species;
+        if (index >= total_particles) continue;
+
+        vec2 pos = basic_particle_pos_buffer.data[index].v;
+        vec2 vel = basic_particle_vel_buffer.data[index].v;
+        vec2 force = vec2(0.0);
+
+        // 与所有粒子计算相互作用力
+        for (uint j = 0u; j < total_particles; j++) {
+            if (j == index) continue;
+
+            vec2 other_pos = basic_particle_pos_buffer.data[j].v;
+            uint other_species = j % species_count;
+            vec2 r = other_pos - pos;
+            float dist = length(r);
+
+            if (dist > 0.0001) {
+                vec2 dir = r / dist;
+
+                if (dist < interaction_radius) {
+                    uint matrix_idx = species * species_count + other_species;
+                    float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
+                    float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
+                    force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                }
+
+                float min_dist = collision_radius * 2.0;
+                if (dist < min_dist) {
+                    float penetration = min_dist - dist;
+                    float f = penetration * collision_strength;
+                    force -= dir * apply_force(1.0 ,f, dist, force_softening, max_force); //apply_force调用dist参数待思考
+                }
+            } else {
+                vec2 dir = random_dir(index, j);
+                float f = collision_strength * collision_radius;
+                force -= dir * apply_force(1.0 ,f, 0.001, force_softening, max_force);
+            }
+        }
+
+
+        vel += force * dt;
+        vel *= damping;
+
+        float speed = length(vel);
+        if (speed > max_velocity) {
+            vel = vel / speed * max_velocity;
+        }
+
+        pos += vel * dt;
+
+
+        basic_particle_pos_buffer.data[index].v = pos;
+        basic_particle_vel_buffer.data[index].v = vel;
+    }
+}
+
+void draw_texture() {
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= uint(params.basic_particle_count)) return;
+
+    // 计算总粒子数以防止数组越界
+    uint total_particles = uint(params.basic_particle_count * params.basic_particle_species_count);
+
+    //处理所有当前index下所有不同种类的粒子
+    for (int species = 0; species < int(params.basic_particle_species_count); species++) {
+        uint index = id * uint(params.basic_particle_species_count) + uint(species);
+        
+        // 边界检查防止数组越界
+        if (index >= total_particles) continue;
+        
+        vec2 curr_pos = basic_particle_pos_buffer.data[index].v;   // Current particles pos
+        
+        // 获取该种类的颜色
+        vec3 color = get_species_color(species);
+        
+        // Convert particle position into screen coordinates with zoom/pan
+        vec2 rel = curr_pos - vec2(params.camera_center_x, params.camera_center_y);
+        rel *= params.zoom;
+        vec2 screen_pos = rel + vec2(params.image_size * 0.5);
+
+        // 改进的边界检查
+        float draw_size = max(params.basic_particle_radius * params.zoom, 1.0);
+        if (screen_pos.x < -draw_size || screen_pos.x >= params.image_size + draw_size ||
+            screen_pos.y < -draw_size || screen_pos.y >= params.image_size + draw_size) {
+            continue;
+        }
+
+        // Draw a circle for the particle
+        draw_circle(screen_pos, draw_size, vec4(color, 1.0));
+    }
+}
+
+// The code we want to execute in each invocation
+void main() {
+    if(params.mode == 0.0){
+        run_sim();
+        return;
+    }
+    if(params.mode == 1.0){
+        draw_texture();
+        return;
+    }
+}
