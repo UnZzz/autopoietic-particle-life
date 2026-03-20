@@ -123,7 +123,7 @@ float apply_force(float stable_distance_ratio, float f, float dist, float soften
     if (abs(f) < 0.001) return 0.0;
 
     float interaction_force = -cos(dist * PI * 1.0/(2.0 * stable_distance_ratio)) * f;
-    if(dist > stable_distance_ratio){
+    if(dist > stable_distance_ratio * 2){
         interaction_force = f;
     }
 
@@ -191,7 +191,7 @@ void run_sim(){
     // 缺省仿真参数（当前 push constant 中未提供）
     float dt = 0.5;
     float damping = 0.9;
-    float interaction_radius = max(params.basic_particle_radius * 800.0, 1.0);
+    float interaction_radius = max(params.basic_particle_radius * 80.0, 1.0);
     float collision_radius = max(params.basic_particle_radius, 0.5);
     float collision_strength = 3.0;
     float force_softening = 0.1;
