@@ -109,10 +109,10 @@ layout(push_constant, std430) uniform Params {
     float basic_particle_radius;
     float image_size; // 添加缺失的image_size字段
 
-    float compound_particle_count; //复合粒子总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
-    float compound_particle_species_count; //复合粒子种类数量
-    float compound_particle_radius;
-    float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
+    // float compound_particle_count; //复合粒子总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
+    // float compound_particle_species_count; //复合粒子种类数量
+    // float compound_particle_radius;
+    // float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
 } params;
 
 // Apply a softened and capped force
