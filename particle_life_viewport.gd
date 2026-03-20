@@ -17,8 +17,8 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 512
-var basic_particle_species_count = 4
+var basic_particle_count = 1024
+var basic_particle_species_count = 2
 
 func init_buffers_uniforms():
 	
