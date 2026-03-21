@@ -62,6 +62,9 @@ static func get_random_basic_data(particle_count: int = 100, species_count: int 
 	# 生成速度数据（随机初始速度）
 	var velocity_data = PackedFloat32Array()
 	velocity_data.resize(total_data_count * 2)  # vec2 需要2个float
+
+	var is_exist_data = PackedInt32Array()
+	is_exist_data.resize(total_data_count)
 	
 	for i in range(total_data_count):
 		# 随机位置 (-world_size/2 到 world_size/2)
@@ -71,10 +74,12 @@ static func get_random_basic_data(particle_count: int = 100, species_count: int 
 		# 随机速度 (-1.0 到 1.0)
 		velocity_data[i * 2] = 0#rng.randf_range(-1.0, 1.0)      # vx
 		velocity_data[i * 2 + 1] = 0#rng.randf_range(-1.0, 1.0)  # vy
+		is_exist_data[i] = 1
 	
 	return {
 		"positions": position_data,
 		"velocities": velocity_data,
+		"is_exist": is_exist_data,
 		"particle_count": particle_count,
 		"species_count": species_count,
 		"total_count": total_data_count

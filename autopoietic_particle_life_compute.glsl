@@ -18,10 +18,10 @@ layout(set = 0, binding = 1, std430) buffer BasicParticleVelBuffer {
 }
 basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要考虑basic_particle_species_count和basic_particle_count，即index = particle_id * basic_particle_species_count + species_id
 
-// layout(set = 0, binding = 2, std430) buffer BasicParticleIsExistBuffer {
-//     int data[];
-// }
-// basic_particle_is_exist_buffer; // 0 = not exist, 1 = exist
+layout(set = 0, binding = 9, std430) buffer BasicParticleIsExistBuffer {
+    int data[];
+}
+basic_particle_is_exist_buffer; // 0 = not exist, 1 = exist
 
 
 
@@ -57,10 +57,10 @@ compound_particle_is_exist_buffer;
 // // 存储复合粒子是否存在的信息，0表示不存在，1表示存在
 // // index = compound_id (0 到 compound_particle_count-1)
 
-// layout(set = 0, binding = 8, std430) buffer CompoundParticleComponentBuffer {
-//     int data[];
-// }
-// compound_particle_component_buffer;
+layout(set = 0, binding = 10, std430) buffer CompoundParticleComponentBuffer {
+    int data[];
+}
+compound_particle_component_buffer;
 // // 存储复合粒子由哪些具体索引的基础粒子组成
 // // index = compound_id * basic_particle_species_count + species_slot
 // // 其中species_slot范围为 0 到 (basic_particle_species_count-1)
@@ -69,22 +69,22 @@ compound_particle_is_exist_buffer;
 
 
 
-// layout(set = 0, binding = 9, std430) buffer SynthesisMatrixBuffer {
-//     int data[];
-// } // 合成配方信息，1表示对应的基础粒子种类在合成中需要存在，0表示不需要存在, 每个配方占用basic_particle_species_count个int值，配方数量等于compound_particle_species_count
-// synthesis_matrix_buffer; // [i][j] i值为复合粒子种类，j值为基础粒子种类, value=1表示该基础粒子种类在合成该复合粒子时需要存在，value=0表示不需要存在
+layout(set = 0, binding = 11, std430) buffer SynthesisMatrixBuffer {
+    int data[];
+} // 合成配方信息，1表示对应的基础粒子种类在合成中需要存在，0表示不需要存在, 每个配方占用basic_particle_species_count个int值，配方数量等于compound_particle_species_count
+synthesis_matrix_buffer; // [i][j] i值为复合粒子种类，j值为基础粒子种类, value=1表示该基础粒子种类在合成该复合粒子时需要存在，value=0表示不需要存在
 
-// layout(set = 0, binding = 10, std430) buffer SynthesisMapBuffer {
-//     int data[];
-// }
-// synthesis_map_buffer; // 记录哪个种类的复合粒子可以合成哪个种类的复合粒子
+layout(set = 0, binding = 12, std430) buffer SynthesisMapBuffer {
+    int data[];
+}
+synthesis_map_buffer; // 记录哪个种类的复合粒子可以合成哪个种类的复合粒子
 // 一个复合粒子可能不能进行合成，但也可能合成一个以上种类的复合粒子
 // // 当所有需要的基础粒子都位于复合粒子的可合成范围内部后，再周围的可合成范围内随机选择一个位置和方向生成一个新的复合粒子。并且把原来的基础粒子标记为不存在，也就是 is_exist_buffer中对应位置的值改为0，并把原来的基础粒子的索引保存到 compound_particle_component_buffer 中
 
-// layout(set = 0, binding = 11, std430) buffer CompoundInitialVelocityBuffer {
-//     float data[];
-// }
-// compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
+layout(set = 0, binding = 13, std430) buffer CompoundInitialVelocityBuffer {
+    float data[];
+}
+compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
 
 layout(set = 0, binding = 7, std430) buffer InteractionMatrixBuffer {
     float data[];
@@ -97,7 +97,7 @@ layout(set = 0, binding = 8, std430) buffer InteractionMatrixBuffer2 {
 particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
 
 
-layout(set = 0, binding = 9, rgba32f) uniform image2D OUTPUT_TEXTURE;
+layout(set = 0, binding = 14, rgba32f) uniform image2D OUTPUT_TEXTURE;
 
 layout(push_constant, std430) uniform Params {
     float mode;
@@ -146,6 +146,8 @@ vec2 random_dir(uint a, uint b) {
     float ang = float(seed % 6283u) * 0.001f;   // ~0 to ~2pi
     return vec2(cos(ang), sin(ang));
 }
+
+const uint MAX_BASIC_SPECIES = 16u;
 
 
 void draw_circle(vec2 center, float radius, vec4 color) {
@@ -216,7 +218,23 @@ void run_sim(){
         float remain_life = compound_particle_lifetime_buffer.data[id] - dt;
         compound_particle_lifetime_buffer.data[id] = remain_life;
         if (remain_life <= 0.0) {
+            vec2 dead_pos = compound_particle_pos_buffer.data[id].v;
+            vec2 dead_vel = compound_particle_vel_buffer.data[id].v;
+
+            for (uint bs = 0u; bs < basic_species_count; bs++) {
+                uint component_index = id * basic_species_count + bs;
+                int basic_index = compound_particle_component_buffer.data[component_index];
+                if (basic_index >= 0 && uint(basic_index) < total_basic_particles) {
+                    basic_particle_is_exist_buffer.data[basic_index] = 1;
+                    vec2 spawn_offset = random_dir(id, bs) * max(params.basic_particle_radius * 1.2, 1.0);
+                    basic_particle_pos_buffer.data[basic_index].v = dead_pos + spawn_offset;
+                    basic_particle_vel_buffer.data[basic_index].v = dead_vel;
+                }
+                compound_particle_component_buffer.data[component_index] = -1;
+            }
+
             compound_particle_is_exist_buffer.data[id] = 0;
+            compound_particle_lifetime_buffer.data[id] = 0.0;
         }
     }
 
@@ -224,6 +242,7 @@ void run_sim(){
         for (uint species = 0u; species < basic_species_count; species++) {
             uint index = id * basic_species_count + species;
             if (index >= total_basic_particles) continue;
+            if (basic_particle_is_exist_buffer.data[index] == 0) continue;
 
             vec2 pos = basic_particle_pos_buffer.data[index].v;
             vec2 vel = basic_particle_vel_buffer.data[index].v;
@@ -232,6 +251,7 @@ void run_sim(){
             // Basic <-> Basic
             for (uint j = 0u; j < total_basic_particles; j++) {
                 if (j == index) continue;
+                if (basic_particle_is_exist_buffer.data[j] == 0) continue;
 
                 vec2 other_pos = basic_particle_pos_buffer.data[j].v;
                 uint other_species = j % basic_species_count;
@@ -321,6 +341,8 @@ void run_sim(){
 
             // Compound <-> Basic
             for (uint j = 0u; j < total_basic_particles; j++) {
+                if (basic_particle_is_exist_buffer.data[j] == 0) continue;
+
                 vec2 other_pos = basic_particle_pos_buffer.data[j].v;
                 uint other_species = j % basic_species_count;
                 vec2 r = other_pos - pos;
@@ -397,6 +419,94 @@ void run_sim(){
 
             compound_particle_pos_buffer.data[id].v = pos;
             compound_particle_vel_buffer.data[id].v = vel;
+
+            if (basic_species_count > 0u && basic_species_count <= MAX_BASIC_SPECIES && compound_species_count > 0u) {
+                for (uint target_species = 0u; target_species < compound_species_count; target_species++) {
+                    uint map_index = uint(self_compound_species) * compound_species_count + target_species;
+                    if (synthesis_map_buffer.data[map_index] == 0) continue;
+
+                    int claimed_basic_indices[MAX_BASIC_SPECIES];
+                    for (uint bs = 0u; bs < MAX_BASIC_SPECIES; bs++) {
+                        claimed_basic_indices[bs] = -1;
+                    }
+
+                    bool can_synthesize = true;
+                    bool has_required_basic = false;
+
+                    for (uint bs = 0u; bs < basic_species_count; bs++) {
+                        uint recipe_index = target_species * basic_species_count + bs;
+                        if (synthesis_matrix_buffer.data[recipe_index] == 0) continue;
+
+                        has_required_basic = true;
+                        int found_basic_index = -1;
+
+                        for (uint particle_id = 0u; particle_id < base_count; particle_id++) {
+                            uint basic_index = particle_id * basic_species_count + bs;
+                            if (basic_particle_is_exist_buffer.data[basic_index] == 0) continue;
+
+                            vec2 basic_pos = basic_particle_pos_buffer.data[basic_index].v;
+                            if (length(basic_pos - pos) <= params.synthesis_radius) {
+                                found_basic_index = int(basic_index);
+                                break;
+                            }
+                        }
+
+                        if (found_basic_index < 0) {
+                            can_synthesize = false;
+                            break;
+                        }
+
+                        int claim_prev = atomicCompSwap(basic_particle_is_exist_buffer.data[found_basic_index], 1, 0);
+                        if (claim_prev != 1) {
+                            can_synthesize = false;
+                            break;
+                        }
+
+                        claimed_basic_indices[bs] = found_basic_index;
+                    }
+
+                    if (!can_synthesize || !has_required_basic) {
+                        for (uint bs = 0u; bs < basic_species_count; bs++) {
+                            int claimed = claimed_basic_indices[bs];
+                            if (claimed >= 0) basic_particle_is_exist_buffer.data[claimed] = 1;
+                        }
+                        continue;
+                    }
+
+                    int spawn_slot = -1;
+                    for (uint ci = 0u; ci < compound_count; ci++) {
+                        int exist_prev = atomicCompSwap(compound_particle_is_exist_buffer.data[ci], 0, 1);
+                        if (exist_prev == 0) {
+                            spawn_slot = int(ci);
+                            break;
+                        }
+                    }
+
+                    if (spawn_slot < 0) {
+                        for (uint bs = 0u; bs < basic_species_count; bs++) {
+                            int claimed = claimed_basic_indices[bs];
+                            if (claimed >= 0) basic_particle_is_exist_buffer.data[claimed] = 1;
+                        }
+                        continue;
+                    }
+
+                    vec2 spawn_dir = random_dir(id, target_species + 10000u);
+                    vec2 spawn_pos = pos + spawn_dir * max(params.compound_particle_radius * 1.5, 1.0);
+                    float init_speed = compound_initial_velocity_buffer.data[target_species];
+
+                    compound_species_buffer.data[spawn_slot] = int(target_species);
+                    compound_particle_pos_buffer.data[spawn_slot].v = spawn_pos;
+                    compound_particle_vel_buffer.data[spawn_slot].v = spawn_dir * init_speed;
+                    compound_particle_lifetime_buffer.data[spawn_slot] = params.compound_particle_lifetime;
+
+                    for (uint bs = 0u; bs < basic_species_count; bs++) {
+                        uint component_index = uint(spawn_slot) * basic_species_count + bs;
+                        compound_particle_component_buffer.data[component_index] = claimed_basic_indices[bs];
+                    }
+
+                    break;
+                }
+            }
         }
     }
 }
@@ -416,6 +526,7 @@ void draw_texture() {
         for (uint species = 0u; species < basic_species_count; species++) {
             uint index = particle_id * basic_species_count + species;
             if (index >= total_basic_particles) continue;
+            if (basic_particle_is_exist_buffer.data[index] == 0) continue;
 
             vec2 curr_pos = basic_particle_pos_buffer.data[index].v;
             vec3 color = get_species_color(int(species));

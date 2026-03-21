@@ -18,24 +18,128 @@ var uniforms : Array[RDUniform]
 
 
 var basic_particle_count = 256
-var basic_particle_species_count = 4
+var basic_particle_species_count = 3
 var basic_interaction_radius = 800.0;
 
 var compound_particle_max_count = 512;
-var compound_particle_species_count = 5;
+var compound_particle_species_count = 3;
 var compound_particle_radius = 20;
-var compound_interaction_radius = 800.0;
-var synthesis_radius = 10;
-var compound_particle_lifetime = 500;
+var compound_interaction_radius = 100.0;
+var synthesis_radius = 200;
+var compound_particle_lifetime = 100;
+var initial_compound_alive_count = 64;
+
+func create_random_synthesis_matrix() -> PackedInt32Array:
+	# matrix[target_compound_species][basic_species] => 1 means required
+	var matrix := PackedInt32Array()
+	matrix.resize(compound_particle_species_count * basic_particle_species_count)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+
+	for target in range(compound_particle_species_count):
+		if basic_particle_species_count <= 0:
+			continue
+
+		# 每个配方至少需要2种不同基础粒子；若基础种类不足2则退化为1
+		var max_requirements = min(2, basic_particle_species_count)
+		var min_requirements = min(2, basic_particle_species_count)
+		var requirements = rng.randi_range(min_requirements, max_requirements)
+
+		var picked := {}
+		while picked.size() < requirements:
+			var bs = rng.randi_range(0, basic_particle_species_count - 1)
+			picked[bs] = true
+
+		for bs in picked.keys():
+			matrix[target * basic_particle_species_count + int(bs)] = 1
+
+	return matrix
+
+func create_manual_synthesis_map() -> PackedInt32Array:
+	# map[src_compound_species][dst_compound_species] => 1 means allowed
+	var synthesis_map := PackedInt32Array()
+	synthesis_map.resize(compound_particle_species_count * compound_particle_species_count)
+
+	# 手动指定示例：每个种类可向下一个种类合成（环状）
+	for src in range(compound_particle_species_count):
+		var dst = (src + 1) % compound_particle_species_count
+		synthesis_map[src * compound_particle_species_count + dst] = 1
+
+	return synthesis_map
+
+func create_compound_initial_velocity() -> PackedFloat32Array:
+	var v := PackedFloat32Array()
+	v.resize(compound_particle_species_count)
+	for i in range(compound_particle_species_count):
+		v[i] = 6.0 + float(i) * 0.5
+	return v
+
+func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array):
+	# 打印合成关系矩阵
+	print("\n========== 合成关系矩阵 (Synthesis Matrix) ==========")
+	print("说明: [化合物种类][基础粒子种类] => 1表示需要该基础粒子")
+	for target in range(compound_particle_species_count):
+		var row = []
+		for basic in range(basic_particle_species_count):
+			var val = synthesis_matrix[target * basic_particle_species_count + basic]
+			row.append(str(val))
+		print("  化合物类型 %d 需要: [%s]" % [target, ", ".join(row)])
+	
+	# 打印合成映射关系
+	print("\n========== 合成映射图 (Synthesis Map) ==========")
+	print("说明: [源化合物种类][目标化合物种类] => 1表示允许该合成")
+	for src in range(compound_particle_species_count):
+		var row = []
+		for dst in range(compound_particle_species_count):
+			var val = synthesis_map[src * compound_particle_species_count + dst]
+			row.append(str(val))
+		print("  源类型 %d -> 目标 [%s]" % [src, ", ".join(row)])
+	
+	# 打印化合物初始速度
+	print("\n========== 化合物初始速度 (Compound Initial Velocity) ==========")
+	for i in range(compound_particle_species_count):
+		print("  化合物类型 %d: 速度 = %.2f" % [i, compound_initial_velocity[i]])
+	
+	# 打印参数摘要
+	print("\n========== 仿真参数摘要 (Simulation Parameters Summary) ==========")
+	print("  基础粒子数: %d, 种类数: %d" % [basic_particle_count, basic_particle_species_count])
+	print("  化合物粒子数: %d, 种类数: %d" % [compound_particle_max_count, compound_particle_species_count])
+	print("  基础粒子交互半径: %.1f" % [basic_interaction_radius])
+	print("  化合物交互半径: %.1f" % [compound_interaction_radius])
+	print("  合成搜索半径: %.1f" % [synthesis_radius])
+	print("  化合物生命周期: %.0f 帧" % [compound_particle_lifetime])
+	print("  初始活跃化合物数: %d / %d" % [initial_compound_alive_count, compound_particle_max_count])
+	print("================================================\n")
 
 func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
 	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 2000.0)
 	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 2000.0, compound_particle_lifetime)
+	var init_rng := RandomNumberGenerator.new()
+	init_rng.randomize()
+	for i in range(compound_particle_max_count):
+		if i >= initial_compound_alive_count:
+			random_data2.is_exist[i] = 0
+			random_data2.lifetimes[i] = 0.0
+			random_data2.species[i] = -1
+		else:
+			random_data2.lifetimes[i] = init_rng.randf_range(compound_particle_lifetime * 0.5, compound_particle_lifetime)
+	var synthesis_matrix = create_random_synthesis_matrix()
+	var synthesis_map = create_manual_synthesis_map()
+	var compound_initial_velocity = create_compound_initial_velocity()
+
+	# 打印生成的随机数据
+	print_synthesis_data(synthesis_matrix, synthesis_map, compound_initial_velocity)
+
+	var compound_component_data := PackedInt32Array()
+	compound_component_data.resize(compound_particle_max_count * basic_particle_species_count)
+	for i in range(compound_component_data.size()):
+		compound_component_data[i] = -1
 	
-	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,100, 1000)
-	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.5,0.9)
+	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,1, 1000)
+	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
+	
 	
 	#var interaction_materix = PackedFloat32Array([
 		#20000, 0.0003, 0.0003, 20000
@@ -55,6 +159,11 @@ func init_buffers_uniforms():
 		random_data2.is_exist,
 		interaction_materix,
 		interaction_materix2,
+		random_data.is_exist,
+		compound_component_data,
+		synthesis_matrix,
+		synthesis_map,
+		compound_initial_velocity,
 	]
 	for input in inputs:
 		var input_bytes = input.to_byte_array()
