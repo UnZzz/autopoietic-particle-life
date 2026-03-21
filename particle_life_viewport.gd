@@ -18,10 +18,10 @@ var uniforms : Array[RDUniform]
 
 
 var basic_particle_count = 2048
-var basic_particle_species_count = 2
+var basic_particle_species_count = 3
 var basic_interaction_radius = 50.0;
 
-var compound_particle_max_count = 2048;
+var compound_particle_max_count = 10000;
 var compound_particle_species_count = 2;
 var compound_particle_radius = 20;
 var compound_interaction_radius = 500.0;
@@ -127,7 +127,7 @@ func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: Pac
 func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
-	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 3000.0)
+	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 5000.0)
 	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 3000.0, compound_particle_lifetime)
 	var compound_max_lifetime = create_compound_max_lifetime()
 	var init_rng := RandomNumberGenerator.new()
@@ -161,8 +161,8 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 1,
 	synthesis_matrix = PackedInt32Array([
-		1, 1,
-		0, 1,
+		1, 1, 0,
+		0, 1, 1,
 	])
 	#
 	# 3) 手动设置合成映射 synthesis_map[src_species * compound_species_count + dst_species]
@@ -178,7 +178,7 @@ func init_buffers_uniforms():
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	# compound_max_lifetime = PackedFloat32Array([120.0, 260.0])
+	compound_max_lifetime = PackedFloat32Array([120.0, 20.0])
 	# ============================================
 
 	# 打印生成的随机数据
@@ -194,17 +194,20 @@ func init_buffers_uniforms():
 	
 	
 	var interaction_materix = PackedFloat32Array([
-		20, 20, 30, 500, 
-		20, 20, 30, 500, 
-		30, 30, 20, 500, 
-		500, 500, 500, 20,
+		#0 1 2 3 | 4 5
+		20, 20, 20, 20,    500,
+		20, 20, 20, 20,    500, 
+		20, 20, 20, 20,    500,
+		20, 20, 20, 300,    300,
+		500, 500, 500, 300, 50,
 	])
 	
 	var interaction_materix2 = PackedFloat32Array([
-		1, 1, 5, 2,
-		1, 1, 5, 2,
-		5, 5, 1, 10,
-		2, 2, 10, 1,
+		1, 1, 1, 10, 2,
+		1, 1, 1, 10, 2,
+		1, 1, 1, 10, 2,
+		10, 10, 1, 50, 10,
+		2, 2, 2, 10, 2,
 	])
 	#
 	var inputs = [
