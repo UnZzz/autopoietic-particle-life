@@ -17,15 +17,15 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 1024
+var basic_particle_count = 2048
 var basic_particle_species_count = 2
-var basic_interaction_radius = 100.0;
+var basic_interaction_radius = 50.0;
 
-var compound_particle_max_count = 1024;
+var compound_particle_max_count = 2048;
 var compound_particle_species_count = 2;
 var compound_particle_radius = 20;
-var compound_interaction_radius = 800.0;
-var synthesis_radius = 100;
+var compound_interaction_radius = 500.0;
+var synthesis_radius = 40;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
 
@@ -148,6 +148,39 @@ func init_buffers_uniforms():
 	var synthesis_map = create_manual_synthesis_map()
 	var compound_initial_velocity = create_compound_initial_velocity()
 
+	# ===== 手动指定合成参数示例（按需取消注释） =====
+	# 用法：将下面需要的行取消注释，并按你的种类数填写数据。
+	# 注意：长度必须严格匹配，否则会导致GPU读取错位。
+	#
+	# 1) 手动设置合成搜索半径
+	# synthesis_radius = 120.0
+	#
+	# 2) 手动设置合成配方矩阵 synthesis_matrix[target_species * basic_species_count + basic_species]
+	# 示例（compound=2, basic=2）：
+	# target 0 需要 basic0 + basic1；target 1 仅需要 basic1
+		#1, 1,
+		#0, 1,
+	synthesis_matrix = PackedInt32Array([
+		1, 1,
+		0, 1,
+	])
+	#
+	# 3) 手动设置合成映射 synthesis_map[src_species * compound_species_count + dst_species]
+	# 示例：0可合成到0和1，1可合成到1
+		#1, 1,
+		#0, 0,
+	synthesis_map = PackedInt32Array([
+		1, 1,
+		0, 0,
+	])		
+	#
+	# 4) 手动设置各类型初速度（长度 = compound_particle_species_count）
+	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
+	#
+	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
+	# compound_max_lifetime = PackedFloat32Array([120.0, 260.0])
+	# ============================================
+
 	# 打印生成的随机数据
 	print_synthesis_data(synthesis_matrix, synthesis_map, compound_initial_velocity, compound_max_lifetime)
 
@@ -156,17 +189,23 @@ func init_buffers_uniforms():
 	for i in range(compound_component_data.size()):
 		compound_component_data[i] = -1
 	
-	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,1, 1000)
-	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
+	#var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,1, 1000)
+	#var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
 	
 	
-	#var interaction_materix = PackedFloat32Array([
-		#20000, 0.0003, 0.0003, 20000
-	#])
-	#
-	#var interaction_materix2 = PackedFloat32Array([
-		#1, 1, 1, 1
-	#])
+	var interaction_materix = PackedFloat32Array([
+		20, 20, 30, 500, 
+		20, 20, 30, 500, 
+		30, 30, 20, 500, 
+		500, 500, 500, 20,
+	])
+	
+	var interaction_materix2 = PackedFloat32Array([
+		1, 1, 5, 2,
+		1, 1, 5, 2,
+		5, 5, 1, 10,
+		2, 2, 10, 1,
+	])
 	#
 	var inputs = [
 		random_data.positions,
