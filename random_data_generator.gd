@@ -1,6 +1,54 @@
 class_name DataGenerator
 
-static func get_random_data(particle_count: int = 100, species_count: int = 4, world_size: float = 100.0) -> Dictionary:
+static func get_random_compound_data(particle_count: int = 100, species_count: int = 4, world_size: float = 100.0, initial_lifetime: float = 10.0) -> Dictionary:
+	var rng = RandomNumberGenerator.new()
+	rng.randomize()
+	
+	# 生成位置数据（随机分布在世界范围内）
+	var position_data = PackedFloat32Array()
+	position_data.resize(particle_count * 2)  # vec2 需要2个float
+	
+	# 生成速度数据（随机初始速度）
+	var velocity_data = PackedFloat32Array()
+	velocity_data.resize(particle_count * 2)  # vec2 需要2个float
+	
+	var species_data = PackedInt32Array()
+	species_data.resize(particle_count)
+
+	var lifetime_data = PackedFloat32Array()
+	lifetime_data.resize(particle_count)
+
+	var is_exist_data = PackedInt32Array()
+	is_exist_data.resize(particle_count)
+	
+	for i in range(particle_count):
+		# 随机位置 (-world_size/2 到 world_size/2)
+		position_data[i * 2] = rng.randf_range(-world_size * 0.5, world_size * 0.5)      # x
+		position_data[i * 2 + 1] = rng.randf_range(-world_size * 0.5, world_size * 0.5)  # y
+		
+		# 随机速度 (-1.0 到 1.0)
+		velocity_data[i * 2] = 0#rng.randf_range(-1.0, 1.0)      # vx
+		velocity_data[i * 2 + 1] = 0#rng.randf_range(-1.0, 1.0)  # vy
+	
+		if species_count > 0:
+			species_data[i] = int(rng.randi() % int(species_count))
+		else:
+			species_data[i] = 0
+
+		lifetime_data[i] = initial_lifetime
+		is_exist_data[i] = 1
+	
+	return {
+		"positions": position_data,
+		"velocities": velocity_data,
+		"species": species_data,
+		"lifetimes": lifetime_data,
+		"is_exist": is_exist_data,
+		"particle_count": particle_count,
+		"species_count": species_count,
+	}
+
+static func get_random_basic_data(particle_count: int = 100, species_count: int = 4, world_size: float = 100.0) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.randomize()
 	
@@ -34,7 +82,6 @@ static func get_random_data(particle_count: int = 100, species_count: int = 4, w
 
 
 # 生成一个对称的相互作用矩阵，表示不同种类粒子之间的相互作用强度
-# 相互作用计算方式 y=-cos(x*pi*随机参数), x>0, x<=第二个0点为止, 第二个0点为随机参数的两倍, x>第二个0点时为0
 static func get_random_symetric_interaction_matrix(species_count: int = 4, min_value : float = 0.01, max_value: float = 0.1) -> PackedFloat32Array:
 	var rng = RandomNumberGenerator.new()
 	rng.randomize()

@@ -26,34 +26,34 @@ basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要
 
 
 
-// layout(set = 0, binding = 3, std430) buffer CompoundParticlePosBuffer {
-//     MyVec2 data[];
-// }
-// compound_particle_pos_buffer;
+layout(set = 0, binding = 2, std430) buffer CompoundParticlePosBuffer {
+    MyVec2 data[];
+}
+compound_particle_pos_buffer;
 
-// // A binding to the buffer we create in our script
-// layout(set = 0, binding = 4, std430) buffer CompoundParticleVelBuffer {
-//     MyVec2 data[];
-// }
-// compound_particle_vel_buffer;
+// A binding to the buffer we create in our script
+layout(set = 0, binding = 3, std430) buffer CompoundParticleVelBuffer {
+    MyVec2 data[];
+}
+compound_particle_vel_buffer;
 
-// layout(set = 0, binding = 5, std430) buffer CompoundSpeciesBuffer { int data[]; }   
-// compound_species_buffer;
+layout(set = 0, binding = 4, std430) buffer CompoundSpeciesBuffer { int data[]; }   
+compound_species_buffer;
 
-// layout(set = 0, binding = 6, std430) buffer CompoundParticleLifeTimeBuffer {
-//     float data[];
-// }
-// compound_particle_lifetime_buffer; 
+layout(set = 0, binding = 5, std430) buffer CompoundParticleLifeTimeBuffer {
+    float data[];
+}
+compound_particle_lifetime_buffer; 
 // // 存储复合粒子已经存在的时间，用于控制复合粒子的生命周期，单位可以是仿真步数或者秒，具体取决于仿真参数设置
 // // index = compound_id (0 到 compound_particle_count-1)
 // // 当时间归零时，对应的exist_buffer中的值改为0，并恢复组成该复合粒子的基础粒子在exist_buffer中的值，
 // // 其位置以及速度根据当前组成该复合粒子的基础粒子的位置以及速度来设置
 
 
-// layout(set = 0, binding = 7, std430) buffer CompoundParticleIsExistBuffer {
-//     int data[];
-// } // 0 = not exist, 1 = exist
-// compound_particle_is_exist_buffer; 
+layout(set = 0, binding = 6, std430) buffer CompoundParticleIsExistBuffer {
+    int data[];
+} // 0 = not exist, 1 = exist
+compound_particle_is_exist_buffer; 
 // // 存储复合粒子是否存在的信息，0表示不存在，1表示存在
 // // index = compound_id (0 到 compound_particle_count-1)
 
@@ -78,6 +78,7 @@ basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要
 //     int data[];
 // }
 // synthesis_map_buffer; // 记录哪个种类的复合粒子可以合成哪个种类的复合粒子
+// 一个复合粒子可能不能进行合成，但也可能合成一个以上种类的复合粒子
 // // 当所有需要的基础粒子都位于复合粒子的可合成范围内部后，再周围的可合成范围内随机选择一个位置和方向生成一个新的复合粒子。并且把原来的基础粒子标记为不存在，也就是 is_exist_buffer中对应位置的值改为0，并把原来的基础粒子的索引保存到 compound_particle_component_buffer 中
 
 // layout(set = 0, binding = 11, std430) buffer CompoundInitialVelocityBuffer {
@@ -85,18 +86,18 @@ basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要
 // }
 // compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
 
-layout(set = 0, binding = 2, std430) buffer InteractionMatrixBuffer {
+layout(set = 0, binding = 7, std430) buffer InteractionMatrixBuffer {
     float data[];
 }
 particle_interaction_matrix_buffer_1; //决定两个粒子之间稳定距离，但是数值并不是距离值, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
 
-layout(set = 0, binding = 3, std430) buffer InteractionMatrixBuffer2 {
+layout(set = 0, binding = 8, std430) buffer InteractionMatrixBuffer2 {
     float data[];
 }
 particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
 
 
-layout(set = 0, binding = 4, rgba32f) uniform image2D OUTPUT_TEXTURE;
+layout(set = 0, binding = 9, rgba32f) uniform image2D OUTPUT_TEXTURE;
 
 layout(push_constant, std430) uniform Params {
     float mode;
@@ -109,10 +110,15 @@ layout(push_constant, std430) uniform Params {
     float basic_particle_radius;
     float image_size; // 添加缺失的image_size字段
 
-    // float compound_particle_count; //复合粒子总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
-    // float compound_particle_species_count; //复合粒子种类数量
-    // float compound_particle_radius;
-    // float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
+    float compound_particle_max_count; //复合粒子最大总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
+    float compound_particle_species_count; //复合粒子种类数量
+    float compound_particle_radius;
+    float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
+
+    float compound_particle_lifetime; // 复合粒子的生命周期，单位可以是仿真步数或者秒，具体取决于仿真参数设置
+    float compound_interaction_radius; // 复合粒子受力作用范围（参与力计算的最大距离）
+    float basic_interaction_radius; // 基础粒子受力作用范围（参与力计算的最大距离）
+    float placeholder3; // 占位符，保持16字节对齐
 } params;
 
 // Apply a softened and capped force
@@ -182,111 +188,279 @@ void run_sim(){
 
     uint id = gl_GlobalInvocationID.x;
     uint base_count = uint(params.basic_particle_count);
-    uint species_count = uint(params.basic_particle_species_count);
-    if (id >= base_count) return;
+    uint basic_species_count = uint(params.basic_particle_species_count);
+    uint compound_count = uint(params.compound_particle_max_count);
+    int compound_species_count_i = int(params.compound_particle_species_count);
+    uint compound_species_count = compound_species_count_i > 0 ? uint(compound_species_count_i) : 0u;
+    uint max_particle_count = max(base_count, compound_count);
+    if (id >= max_particle_count) return;
 
-    // 总粒子数 = 基础粒子数量 * 种类数量
-    uint total_particles = base_count * species_count;
+    uint total_basic_particles = base_count * basic_species_count;
+    uint total_species_count = basic_species_count + compound_species_count;
 
     // 缺省仿真参数（当前 push constant 中未提供）
     float dt = 0.5;
     float damping = 0.9;
-    float interaction_radius = max(params.basic_particle_radius * 80.0, 1.0);
-    float collision_radius = max(params.basic_particle_radius, 0.5);
+    float basic_interaction_radius = max(params.basic_interaction_radius, 1.0);
+    float compound_interaction_radius = max(params.compound_interaction_radius, 1.0);
+    float mixed_interaction_radius = max(basic_interaction_radius, compound_interaction_radius);
+    float basic_collision_radius = max(params.basic_particle_radius, 0.5);
+    float compound_collision_radius = max(params.compound_particle_radius, 0.5);
     float collision_strength = 3.0;
     float force_softening = 0.1;
     float max_force = 8.0;
-    float max_velocity = max(params.basic_particle_radius * 30.0, 20.0);
+    float basic_max_velocity = max(params.basic_particle_radius * 30.0, 20.0);
+    float compound_max_velocity = max(params.compound_particle_radius * 30.0, 20.0);
 
-    for (uint species = 0u; species < species_count; species++) {
-        uint index = id * species_count + species;
-        if (index >= total_particles) continue;
+    if (id < compound_count && compound_particle_is_exist_buffer.data[id] == 1) {
+        float remain_life = compound_particle_lifetime_buffer.data[id] - dt;
+        compound_particle_lifetime_buffer.data[id] = remain_life;
+        if (remain_life <= 0.0) {
+            compound_particle_is_exist_buffer.data[id] = 0;
+        }
+    }
 
-        vec2 pos = basic_particle_pos_buffer.data[index].v;
-        vec2 vel = basic_particle_vel_buffer.data[index].v;
-        vec2 force = vec2(0.0);
+    if (id < base_count) {
+        for (uint species = 0u; species < basic_species_count; species++) {
+            uint index = id * basic_species_count + species;
+            if (index >= total_basic_particles) continue;
 
-        // 与所有粒子计算相互作用力
-        for (uint j = 0u; j < total_particles; j++) {
-            if (j == index) continue;
+            vec2 pos = basic_particle_pos_buffer.data[index].v;
+            vec2 vel = basic_particle_vel_buffer.data[index].v;
+            vec2 force = vec2(0.0);
 
-            vec2 other_pos = basic_particle_pos_buffer.data[j].v;
-            uint other_species = j % species_count;
-            vec2 r = other_pos - pos;
-            float dist = length(r);
+            // Basic <-> Basic
+            for (uint j = 0u; j < total_basic_particles; j++) {
+                if (j == index) continue;
 
-            if (dist > 0.0001) {
-                vec2 dir = r / dist;
+                vec2 other_pos = basic_particle_pos_buffer.data[j].v;
+                uint other_species = j % basic_species_count;
+                vec2 r = other_pos - pos;
+                float dist = length(r);
 
-                if (dist < interaction_radius) {
-                    uint matrix_idx = species * species_count + other_species;
-                    float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
-                    float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
-                    force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                if (dist > 0.0001) {
+                    vec2 dir = r / dist;
+
+                    if (dist < basic_interaction_radius) {
+                        uint matrix_idx = species * total_species_count + other_species;
+                        float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
+                        float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
+                        force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                    }
+
+                    float min_dist = basic_collision_radius * 2.0;
+                    if (dist < min_dist) {
+                        float penetration = min_dist - dist;
+                        float f = penetration * collision_strength;
+                        force -= dir * apply_force(1.0 ,f, dist, force_softening, max_force);
+                    }
+                } else {
+                    vec2 dir = random_dir(index, j);
+                    float f = collision_strength * basic_collision_radius;
+                    force -= dir * apply_force(1.0 ,f, 0.001, force_softening, max_force);
                 }
-
-                float min_dist = collision_radius * 2.0;
-                if (dist < min_dist) {
-                    float penetration = min_dist - dist;
-                    float f = penetration * collision_strength;
-                    force -= dir * apply_force(1.0 ,f, dist, force_softening, max_force); //apply_force调用dist参数待思考
-                }
-            } else {
-                vec2 dir = random_dir(index, j);
-                float f = collision_strength * collision_radius;
-                force -= dir * apply_force(1.0 ,f, 0.001, force_softening, max_force);
             }
+
+            // Basic <-> Compound
+            for (uint cj = 0u; cj < compound_count; cj++) {
+                if (compound_particle_is_exist_buffer.data[cj] == 0) continue;
+
+                int compound_species = compound_species_buffer.data[cj];
+                if (compound_species < 0 || uint(compound_species) >= compound_species_count) continue;
+
+                vec2 other_pos = compound_particle_pos_buffer.data[cj].v;
+                uint other_global_species = basic_species_count + uint(compound_species);
+                vec2 r = other_pos - pos;
+                float dist = length(r);
+
+                if (dist > 0.0001) {
+                    vec2 dir = r / dist;
+
+                    if (dist < mixed_interaction_radius) {
+                        uint matrix_idx = species * total_species_count + other_global_species;
+                        float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
+                        float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
+                        force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                    }
+
+                    float min_dist = basic_collision_radius + compound_collision_radius;
+                    if (dist < min_dist) {
+                        float penetration = min_dist - dist;
+                        float f = penetration * collision_strength;
+                        force -= dir * apply_force(1.0, f, dist, force_softening, max_force);
+                    }
+                } else {
+                    vec2 dir = random_dir(index, total_basic_particles + cj);
+                    float f = collision_strength * (basic_collision_radius + compound_collision_radius) * 0.5;
+                    force -= dir * apply_force(1.0, f, 0.001, force_softening, max_force);
+                }
+            }
+
+            vel += force * dt;
+            vel *= damping;
+
+            float speed = length(vel);
+            if (speed > basic_max_velocity) {
+                vel = vel / speed * basic_max_velocity;
+            }
+
+            pos += vel * dt;
+
+            basic_particle_pos_buffer.data[index].v = pos;
+            basic_particle_vel_buffer.data[index].v = vel;
         }
+    }
 
+    if (id < compound_count && compound_particle_is_exist_buffer.data[id] == 1) {
+        int self_compound_species = compound_species_buffer.data[id];
+        if (self_compound_species >= 0 && uint(self_compound_species) < compound_species_count) {
+            vec2 pos = compound_particle_pos_buffer.data[id].v;
+            vec2 vel = compound_particle_vel_buffer.data[id].v;
+            vec2 force = vec2(0.0);
+            uint self_global_species = basic_species_count + uint(self_compound_species);
 
-        vel += force * dt;
-        vel *= damping;
+            // Compound <-> Basic
+            for (uint j = 0u; j < total_basic_particles; j++) {
+                vec2 other_pos = basic_particle_pos_buffer.data[j].v;
+                uint other_species = j % basic_species_count;
+                vec2 r = other_pos - pos;
+                float dist = length(r);
 
-        float speed = length(vel);
-        if (speed > max_velocity) {
-            vel = vel / speed * max_velocity;
+                if (dist > 0.0001) {
+                    vec2 dir = r / dist;
+
+                    if (dist < mixed_interaction_radius) {
+                        uint matrix_idx = self_global_species * total_species_count + other_species;
+                        float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
+                        float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
+                        force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                    }
+
+                    float min_dist = basic_collision_radius + compound_collision_radius;
+                    if (dist < min_dist) {
+                        float penetration = min_dist - dist;
+                        float f = penetration * collision_strength;
+                        force -= dir * apply_force(1.0, f, dist, force_softening, max_force);
+                    }
+                } else {
+                    vec2 dir = random_dir(total_basic_particles + id, j);
+                    float f = collision_strength * (basic_collision_radius + compound_collision_radius) * 0.5;
+                    force -= dir * apply_force(1.0, f, 0.001, force_softening, max_force);
+                }
+            }
+
+            // Compound <-> Compound
+            for (uint cj = 0u; cj < compound_count; cj++) {
+                if (cj == id) continue;
+                if (compound_particle_is_exist_buffer.data[cj] == 0) continue;
+
+                int other_compound_species = compound_species_buffer.data[cj];
+                if (other_compound_species < 0 || uint(other_compound_species) >= compound_species_count) continue;
+
+                vec2 other_pos = compound_particle_pos_buffer.data[cj].v;
+                uint other_global_species = basic_species_count + uint(other_compound_species);
+                vec2 r = other_pos - pos;
+                float dist = length(r);
+
+                if (dist > 0.0001) {
+                    vec2 dir = r / dist;
+
+                    if (dist < compound_interaction_radius) {
+                        uint matrix_idx = self_global_species * total_species_count + other_global_species;
+                        float f = particle_interaction_matrix_buffer_2.data[matrix_idx];
+                        float distance_ratio = particle_interaction_matrix_buffer_1.data[matrix_idx];
+                        force += dir * apply_force(distance_ratio, f, dist, force_softening, max_force);
+                    }
+
+                    float min_dist = compound_collision_radius * 2.0;
+                    if (dist < min_dist) {
+                        float penetration = min_dist - dist;
+                        float f = penetration * collision_strength;
+                        force -= dir * apply_force(1.0, f, dist, force_softening, max_force);
+                    }
+                } else {
+                    vec2 dir = random_dir(total_basic_particles + id, total_basic_particles + cj);
+                    float f = collision_strength * compound_collision_radius;
+                    force -= dir * apply_force(1.0, f, 0.001, force_softening, max_force);
+                }
+            }
+
+            vel += force * dt;
+            vel *= damping;
+
+            float speed = length(vel);
+            if (speed > compound_max_velocity) {
+                vel = vel / speed * compound_max_velocity;
+            }
+
+            pos += vel * dt;
+
+            compound_particle_pos_buffer.data[id].v = pos;
+            compound_particle_vel_buffer.data[id].v = vel;
         }
-
-        pos += vel * dt;
-
-
-        basic_particle_pos_buffer.data[index].v = pos;
-        basic_particle_vel_buffer.data[index].v = vel;
     }
 }
 
 void draw_texture() {
     uint id = gl_GlobalInvocationID.x;
-    if (id >= uint(params.basic_particle_count)) return;
 
-    // 计算总粒子数以防止数组越界
-    uint total_particles = uint(params.basic_particle_count * params.basic_particle_species_count);
+    uint stride = gl_NumWorkGroups.x * gl_WorkGroupSize.x;
+    if (stride == 0u) return;
 
-    //处理所有当前index下所有不同种类的粒子
-    for (int species = 0; species < int(params.basic_particle_species_count); species++) {
-        uint index = id * uint(params.basic_particle_species_count) + uint(species);
-        
-        // 边界检查防止数组越界
-        if (index >= total_particles) continue;
-        
-        vec2 curr_pos = basic_particle_pos_buffer.data[index].v;   // Current particles pos
-        
-        // 获取该种类的颜色
-        vec3 color = get_species_color(species);
-        
-        // Convert particle position into screen coordinates with zoom/pan
+    uint basic_count = uint(params.basic_particle_count);
+    uint basic_species_count = uint(params.basic_particle_species_count);
+    uint total_basic_particles = basic_count * basic_species_count;
+
+    // 基础粒子绘制：按 invocation 步进遍历，避免依赖固定 dispatch 大小
+    for (uint particle_id = id; particle_id < basic_count; particle_id += stride) {
+        for (uint species = 0u; species < basic_species_count; species++) {
+            uint index = particle_id * basic_species_count + species;
+            if (index >= total_basic_particles) continue;
+
+            vec2 curr_pos = basic_particle_pos_buffer.data[index].v;
+            vec3 color = get_species_color(int(species));
+
+            vec2 rel = curr_pos - vec2(params.camera_center_x, params.camera_center_y);
+            rel *= params.zoom;
+            vec2 screen_pos = rel + vec2(params.image_size * 0.5);
+
+            float draw_size = max(params.basic_particle_radius * params.zoom, 1.0);
+            if (screen_pos.x < -draw_size || screen_pos.x >= params.image_size + draw_size ||
+                screen_pos.y < -draw_size || screen_pos.y >= params.image_size + draw_size) {
+                continue;
+            }
+
+            draw_circle(screen_pos, draw_size, vec4(color, 1.0));
+        }
+    }
+
+    uint compound_max_count = uint(params.compound_particle_max_count);
+    int compound_species_count = int(params.compound_particle_species_count);
+
+    // 复合粒子绘制：species 来自 compound_species_buffer，非法值直接跳过
+    for (uint compound_id = id; compound_id < compound_max_count; compound_id += stride) {
+        if (compound_particle_is_exist_buffer.data[compound_id] == 0) {
+            continue;
+        }
+
+        int compound_species = compound_species_buffer.data[compound_id];
+        if (compound_species < 0 || compound_species >= compound_species_count) {
+            continue;
+        }
+
+        vec2 curr_pos = compound_particle_pos_buffer.data[compound_id].v;
+        vec3 color = get_species_color(int(compound_species));
+
         vec2 rel = curr_pos - vec2(params.camera_center_x, params.camera_center_y);
         rel *= params.zoom;
         vec2 screen_pos = rel + vec2(params.image_size * 0.5);
 
-        // 改进的边界检查
-        float draw_size = max(params.basic_particle_radius * params.zoom, 1.0);
+        float draw_size = max(params.compound_particle_radius * params.zoom, 1.0);
         if (screen_pos.x < -draw_size || screen_pos.x >= params.image_size + draw_size ||
             screen_pos.y < -draw_size || screen_pos.y >= params.image_size + draw_size) {
             continue;
         }
 
-        // Draw a circle for the particle
         draw_circle(screen_pos, draw_size, vec4(color, 1.0));
     }
 }

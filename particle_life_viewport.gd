@@ -17,16 +17,25 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 1024
-var basic_particle_species_count = 2
+var basic_particle_count = 256
+var basic_particle_species_count = 4
+var basic_interaction_radius = 800.0;
+
+var compound_particle_max_count = 512;
+var compound_particle_species_count = 5;
+var compound_particle_radius = 20;
+var compound_interaction_radius = 800.0;
+var synthesis_radius = 10;
+var compound_particle_lifetime = 500;
 
 func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
-	var random_data = DataGenerator.get_random_data(basic_particle_count, basic_particle_species_count, 2000.0)
+	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 2000.0)
+	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 2000.0, compound_particle_lifetime)
 	
-	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,100, 1000)
-	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count,0.1,0.9)
+	var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,100, 1000)
+	var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.5,0.9)
 	
 	#var interaction_materix = PackedFloat32Array([
 		#20000, 0.0003, 0.0003, 20000
@@ -39,6 +48,11 @@ func init_buffers_uniforms():
 	var inputs = [
 		random_data.positions,
 		random_data.velocities,
+		random_data2.positions,
+		random_data2.velocities,
+		random_data2.species,
+		random_data2.lifetimes,
+		random_data2.is_exist,
 		interaction_materix,
 		interaction_materix2,
 	]
@@ -141,13 +155,14 @@ func run_simulation():
 		basic_particle_species_count,                    # basic_particle_species_count (修正为4)
 		10.0,                    # basic_particle_radius
 		float(size.x),          # image_size (添加缺失的字段)
-		#1.2,
-		#1.3,
-		#1.1,
-		#1.2,
-		#1.2,
-		#1.4,
-		#1.2,
+		compound_particle_max_count,
+		compound_particle_species_count,
+		compound_particle_radius,
+		synthesis_radius,
+		compound_particle_lifetime,
+		compound_interaction_radius,
+		basic_interaction_radius,
+		1.2,
 		#1.5,
 		#1.1,
 		#1.74,
@@ -159,9 +174,10 @@ func run_simulation():
 
 	main_rd.compute_list_set_push_constant(compute_list, params_bytes, params_bytes.size())
 	
-	# 根据粒子数量计算dispatch参数（shader里 local_size_x = 4）
-	# 向上取整: ceil(basic_particle_count / 4)
-	var dispatch_groups: int = int((basic_particle_count + 3) / 4)
+	# 根据最大粒子数量计算dispatch参数（shader里 local_size_x = 4）
+	# 向上取整: ceil(max(basic_particle_count, compound_particle_max_count) / 4)
+	var total_sim_particles: int = max(basic_particle_count, compound_particle_max_count)
+	var dispatch_groups: int = int((total_sim_particles + 3) / 4)
 	main_rd.compute_list_dispatch(compute_list, dispatch_groups, 1, 1)
 	main_rd.compute_list_end()
 	pass
