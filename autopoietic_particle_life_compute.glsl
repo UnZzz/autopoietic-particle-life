@@ -86,6 +86,11 @@ layout(set = 0, binding = 13, std430) buffer CompoundInitialVelocityBuffer {
 }
 compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
 
+layout(set = 0, binding = 14, std430) buffer CompoundMaxLifeTimeBySpeciesBuffer {
+    float data[];
+}
+compound_max_lifetime_by_species_buffer; // 每种复合粒子的最大寿命
+
 layout(set = 0, binding = 7, std430) buffer InteractionMatrixBuffer {
     float data[];
 }
@@ -97,7 +102,7 @@ layout(set = 0, binding = 8, std430) buffer InteractionMatrixBuffer2 {
 particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
 
 
-layout(set = 0, binding = 14, rgba32f) uniform image2D OUTPUT_TEXTURE;
+layout(set = 0, binding = 15, rgba32f) uniform image2D OUTPUT_TEXTURE;
 
 layout(push_constant, std430) uniform Params {
     float mode;
@@ -115,7 +120,7 @@ layout(push_constant, std430) uniform Params {
     float compound_particle_radius;
     float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
 
-    float compound_particle_lifetime; // 复合粒子的生命周期，单位可以是仿真步数或者秒，具体取决于仿真参数设置
+    float placeholder_compound_lifetime; // 已废弃：寿命改为按类型buffer输入
     float compound_interaction_radius; // 复合粒子受力作用范围（参与力计算的最大距离）
     float basic_interaction_radius; // 基础粒子受力作用范围（参与力计算的最大距离）
     float placeholder3; // 占位符，保持16字节对齐
@@ -493,11 +498,12 @@ void run_sim(){
                     vec2 spawn_dir = random_dir(id, target_species + 10000u);
                     vec2 spawn_pos = pos + spawn_dir * max(params.compound_particle_radius * 1.5, 1.0);
                     float init_speed = compound_initial_velocity_buffer.data[target_species];
+                    float init_lifetime = compound_max_lifetime_by_species_buffer.data[target_species];
 
                     compound_species_buffer.data[spawn_slot] = int(target_species);
                     compound_particle_pos_buffer.data[spawn_slot].v = spawn_pos;
                     compound_particle_vel_buffer.data[spawn_slot].v = spawn_dir * init_speed;
-                    compound_particle_lifetime_buffer.data[spawn_slot] = params.compound_particle_lifetime;
+                    compound_particle_lifetime_buffer.data[spawn_slot] = init_lifetime;
 
                     for (uint bs = 0u; bs < basic_species_count; bs++) {
                         uint component_index = uint(spawn_slot) * basic_species_count + bs;

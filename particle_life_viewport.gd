@@ -17,15 +17,15 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 256
-var basic_particle_species_count = 3
-var basic_interaction_radius = 800.0;
+var basic_particle_count = 1024
+var basic_particle_species_count = 2
+var basic_interaction_radius = 100.0;
 
-var compound_particle_max_count = 512;
-var compound_particle_species_count = 3;
+var compound_particle_max_count = 1024;
+var compound_particle_species_count = 2;
 var compound_particle_radius = 20;
-var compound_interaction_radius = 100.0;
-var synthesis_radius = 200;
+var compound_interaction_radius = 800.0;
+var synthesis_radius = 100;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
 
@@ -74,7 +74,15 @@ func create_compound_initial_velocity() -> PackedFloat32Array:
 		v[i] = 6.0 + float(i) * 0.5
 	return v
 
-func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array):
+func create_compound_max_lifetime() -> PackedFloat32Array:
+	var lifetimes := PackedFloat32Array()
+	lifetimes.resize(compound_particle_species_count)
+	for i in range(compound_particle_species_count):
+		# 以统一寿命为基准，为不同类型提供不同最大寿命
+		lifetimes[i] = compound_particle_lifetime * (0.8 + 0.2 * float(i))
+	return lifetimes
+
+func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array, compound_max_lifetime: PackedFloat32Array):
 	# 打印合成关系矩阵
 	print("\n========== 合成关系矩阵 (Synthesis Matrix) ==========")
 	print("说明: [化合物种类][基础粒子种类] => 1表示需要该基础粒子")
@@ -99,6 +107,11 @@ func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: Pac
 	print("\n========== 化合物初始速度 (Compound Initial Velocity) ==========")
 	for i in range(compound_particle_species_count):
 		print("  化合物类型 %d: 速度 = %.2f" % [i, compound_initial_velocity[i]])
+
+	# 打印按类型最大寿命
+	print("\n========== 化合物最大寿命 (Compound Max Lifetime By Species) ==========")
+	for i in range(compound_particle_species_count):
+		print("  化合物类型 %d: 最大寿命 = %.2f" % [i, compound_max_lifetime[i]])
 	
 	# 打印参数摘要
 	print("\n========== 仿真参数摘要 (Simulation Parameters Summary) ==========")
@@ -114,8 +127,9 @@ func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: Pac
 func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
-	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 2000.0)
-	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 2000.0, compound_particle_lifetime)
+	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 3000.0)
+	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 3000.0, compound_particle_lifetime)
+	var compound_max_lifetime = create_compound_max_lifetime()
 	var init_rng := RandomNumberGenerator.new()
 	init_rng.randomize()
 	for i in range(compound_particle_max_count):
@@ -124,13 +138,18 @@ func init_buffers_uniforms():
 			random_data2.lifetimes[i] = 0.0
 			random_data2.species[i] = -1
 		else:
-			random_data2.lifetimes[i] = init_rng.randf_range(compound_particle_lifetime * 0.5, compound_particle_lifetime)
+			var species = random_data2.species[i]
+			if species >= 0 and species < compound_particle_species_count:
+				var species_max_lifetime = compound_max_lifetime[species]
+				random_data2.lifetimes[i] = init_rng.randf_range(species_max_lifetime * 0.5, species_max_lifetime)
+			else:
+				random_data2.lifetimes[i] = init_rng.randf_range(compound_particle_lifetime * 0.5, compound_particle_lifetime)
 	var synthesis_matrix = create_random_synthesis_matrix()
 	var synthesis_map = create_manual_synthesis_map()
 	var compound_initial_velocity = create_compound_initial_velocity()
 
 	# 打印生成的随机数据
-	print_synthesis_data(synthesis_matrix, synthesis_map, compound_initial_velocity)
+	print_synthesis_data(synthesis_matrix, synthesis_map, compound_initial_velocity, compound_max_lifetime)
 
 	var compound_component_data := PackedInt32Array()
 	compound_component_data.resize(compound_particle_max_count * basic_particle_species_count)
@@ -164,6 +183,7 @@ func init_buffers_uniforms():
 		synthesis_matrix,
 		synthesis_map,
 		compound_initial_velocity,
+		compound_max_lifetime,
 	]
 	for input in inputs:
 		var input_bytes = input.to_byte_array()
@@ -268,7 +288,7 @@ func run_simulation():
 		compound_particle_species_count,
 		compound_particle_radius,
 		synthesis_radius,
-		compound_particle_lifetime,
+		0.0,
 		compound_interaction_radius,
 		basic_interaction_radius,
 		1.2,
