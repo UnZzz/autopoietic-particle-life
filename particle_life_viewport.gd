@@ -178,7 +178,7 @@ func init_buffers_uniforms():
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([120.0, 20.0])
+	compound_max_lifetime = PackedFloat32Array([120.0, 100.0])
 	# ============================================
 
 	# 打印生成的随机数据

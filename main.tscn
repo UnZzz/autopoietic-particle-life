@@ -6,16 +6,18 @@
 
 [node name="Node" type="Node" unique_id=2040068234]
 
-[node name="ParticleLifeViewport" type="TextureRect" parent="." unique_id=922881891]
-custom_minimum_size = Vector2(1080, 1080)
+[node name="AspectRatioContainer" type="AspectRatioContainer" parent="." unique_id=458855282]
 anchors_preset = -1
 anchor_left = 0.21875
 anchor_right = 0.78125
 anchor_bottom = 1.0
-offset_left = 540.0
-offset_right = -540.0
 grow_horizontal = 2
 grow_vertical = 2
+metadata/_edit_use_anchors_ = true
+
+[node name="ParticleLifeViewport" type="TextureRect" parent="AspectRatioContainer" unique_id=922881891]
+custom_minimum_size = Vector2(1080, 1080)
+layout_mode = 2
 texture = SubResource("Texture2DRD_ig7tw")
 script = ExtResource("1_ig7tw")
 metadata/_edit_use_anchors_ = true
