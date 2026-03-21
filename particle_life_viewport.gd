@@ -24,7 +24,7 @@ var basic_interaction_radius = 50.0;
 var compound_particle_max_count = 10000;
 var compound_particle_species_count = 2;
 var compound_particle_radius = 20;
-var compound_interaction_radius = 500.0;
+var compound_interaction_radius = 800.0;
 var synthesis_radius = 40;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
@@ -178,7 +178,7 @@ func init_buffers_uniforms():
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([120.0, 100.0])
+	compound_max_lifetime = PackedFloat32Array([40.0, 20.0])
 	# ============================================
 
 	# 打印生成的随机数据
