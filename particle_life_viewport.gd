@@ -17,15 +17,16 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 2048
-var basic_particle_species_count = 3
+var basic_particle_count = 2048;
+var basic_particle_species_count = 4;
+var basic_particle_radius = 5;
 var basic_interaction_radius = 50.0;
 
-var compound_particle_max_count = 10000;
-var compound_particle_species_count = 2;
-var compound_particle_radius = 20;
-var compound_interaction_radius = 800.0;
-var synthesis_radius = 40;
+var compound_particle_max_count = 50000;
+var compound_particle_species_count = 3;
+var compound_particle_radius = 10;
+var compound_interaction_radius = 1000.0;
+var synthesis_radius = 50;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
 
@@ -81,6 +82,18 @@ func create_compound_max_lifetime() -> PackedFloat32Array:
 		# 以统一寿命为基准，为不同类型提供不同最大寿命
 		lifetimes[i] = compound_particle_lifetime * (0.8 + 0.2 * float(i))
 	return lifetimes
+
+func create_compound_species_ratio() -> PackedFloat32Array:
+	var ratios := PackedFloat32Array()
+	ratios.resize(compound_particle_species_count)
+	if compound_particle_species_count <= 0:
+		return ratios
+
+	# 默认均匀分配各类型复合粒子的数量上限比例
+	var equal_ratio := 1.0 / float(compound_particle_species_count)
+	for i in range(compound_particle_species_count):
+		ratios[i] = equal_ratio
+	return ratios
 
 func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array, compound_max_lifetime: PackedFloat32Array):
 	# 打印合成关系矩阵
@@ -147,6 +160,7 @@ func init_buffers_uniforms():
 	var synthesis_matrix = create_random_synthesis_matrix()
 	var synthesis_map = create_manual_synthesis_map()
 	var compound_initial_velocity = create_compound_initial_velocity()
+	var compound_species_ratio = create_compound_species_ratio()
 
 	# ===== 手动指定合成参数示例（按需取消注释） =====
 	# 用法：将下面需要的行取消注释，并按你的种类数填写数据。
@@ -161,8 +175,9 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 1,
 	synthesis_matrix = PackedInt32Array([
-		1, 1, 0,
-		0, 1, 1,
+		1, 1, 0, 0,
+		1, 0, 1, 0,
+		1, 0, 0, 1,
 	])
 	#
 	# 3) 手动设置合成映射 synthesis_map[src_species * compound_species_count + dst_species]
@@ -170,15 +185,22 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 0,
 	synthesis_map = PackedInt32Array([
-		1, 1,
-		0, 0,
+		1, 1, 1,
+		0, 0, 0,
+		0, 0, 0,
 	])		
 	#
 	# 4) 手动设置各类型初速度（长度 = compound_particle_species_count）
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([40.0, 20.0])
+	compound_max_lifetime = PackedFloat32Array([80.0, 40.0, 40.0])
+	#
+	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
+	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
+	compound_species_ratio = PackedFloat32Array([10, 100, 50])
+	
+
 	# ============================================
 
 	# 打印生成的随机数据
@@ -193,22 +215,13 @@ func init_buffers_uniforms():
 	#var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
 	
 	
-	var interaction_materix = PackedFloat32Array([
-		#0 1 2 3 | 4 5
-		20, 20, 20, 20,    500,
-		20, 20, 20, 20,    500, 
-		20, 20, 20, 20,    500,
-		20, 20, 20, 300,    300,
-		500, 500, 500, 300, 50,
-	])
+	var interaction_materix = PackedFloat32Array(
+		[20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 500, 800, 800, 800, 800, 800, 800, 800, 300, 300, 100, 100, 100, 100, 800, 300, 300]
+		)
 	
-	var interaction_materix2 = PackedFloat32Array([
-		1, 1, 1, 10, 2,
-		1, 1, 1, 10, 2,
-		1, 1, 1, 10, 2,
-		10, 10, 1, 50, 10,
-		2, 2, 2, 10, 2,
-	])
+	var interaction_materix2 = PackedFloat32Array(
+	[2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 10, 10, 10, 10, 20, 2, 2, 2, 2, 2, 2, 2, 5, 25, 2, 2, 2, 2, 2, 25, 25]
+	)
 	#
 	var inputs = [
 		random_data.positions,
@@ -226,6 +239,7 @@ func init_buffers_uniforms():
 		synthesis_map,
 		compound_initial_velocity,
 		compound_max_lifetime,
+		compound_species_ratio,
 	]
 	for input in inputs:
 		var input_bytes = input.to_byte_array()
@@ -324,7 +338,7 @@ func run_simulation():
 		zoom,                   # zoom
 		basic_particle_count,                  # basic_particle_count
 		basic_particle_species_count,                    # basic_particle_species_count (修正为4)
-		10.0,                    # basic_particle_radius
+		basic_particle_radius,                    # basic_particle_radius
 		float(size.x),          # image_size (添加缺失的字段)
 		compound_particle_max_count,
 		compound_particle_species_count,

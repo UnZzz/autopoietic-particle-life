@@ -91,6 +91,11 @@ layout(set = 0, binding = 14, std430) buffer CompoundMaxLifeTimeBySpeciesBuffer 
 }
 compound_max_lifetime_by_species_buffer; // 每种复合粒子的最大寿命
 
+layout(set = 0, binding = 15, std430) buffer CompoundSpeciesRatioBuffer {
+    float data[];
+}
+compound_species_ratio_buffer; // 每种复合粒子的目标占比（按总复合粒子上限归一化计算每种上限）
+
 layout(set = 0, binding = 7, std430) buffer InteractionMatrixBuffer {
     float data[];
 }
@@ -102,7 +107,7 @@ layout(set = 0, binding = 8, std430) buffer InteractionMatrixBuffer2 {
 particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
 
 
-layout(set = 0, binding = 15, rgba32f) uniform image2D OUTPUT_TEXTURE;
+layout(set = 0, binding = 16, rgba32f) uniform image2D OUTPUT_TEXTURE;
 
 layout(push_constant, std430) uniform Params {
     float mode;
@@ -426,9 +431,32 @@ void run_sim(){
             compound_particle_vel_buffer.data[id].v = vel;
 
             if (basic_species_count > 0u && basic_species_count <= MAX_BASIC_SPECIES && compound_species_count > 0u) {
+                float ratio_sum = 0.0;
+                for (uint rs = 0u; rs < compound_species_count; rs++) {
+                    ratio_sum += max(compound_species_ratio_buffer.data[rs], 0.0);
+                }
+
                 for (uint target_species = 0u; target_species < compound_species_count; target_species++) {
                     uint map_index = uint(self_compound_species) * compound_species_count + target_species;
                     if (synthesis_map_buffer.data[map_index] == 0) continue;
+
+                    float target_ratio = max(compound_species_ratio_buffer.data[target_species], 0.0);
+                    if (target_ratio <= 0.0) continue;
+
+                    float normalized_sum = max(ratio_sum, 0.0001);
+                    uint target_cap = uint(floor(float(compound_count) * target_ratio / normalized_sum));
+                    if (target_cap == 0u) {
+                        target_cap = 1u;
+                    }
+
+                    uint current_target_count = 0u;
+                    for (uint ci = 0u; ci < compound_count; ci++) {
+                        if (compound_particle_is_exist_buffer.data[ci] == 0) continue;
+                        if (compound_species_buffer.data[ci] == int(target_species)) {
+                            current_target_count++;
+                        }
+                    }
+                    if (current_target_count >= target_cap) continue;
 
                     int claimed_basic_indices[MAX_BASIC_SPECIES];
                     for (uint bs = 0u; bs < MAX_BASIC_SPECIES; bs++) {
