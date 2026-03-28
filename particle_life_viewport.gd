@@ -17,20 +17,80 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 1024;
-var basic_particle_species_count = 4;
+var basic_particle_count = 2048;
+var basic_particle_species_count = 3;
 var basic_particle_radius = 5;
 var basic_interaction_radius = 50.0;
 
-var compound_particle_max_count = 50000;
-var compound_particle_species_count = 3;
+var compound_particle_max_count = 4096;
+var compound_particle_species_count = 2;
 var compound_particle_radius = 10;
 var compound_interaction_radius = 1000.0;
-var soften = 0.5;
-var max_force = 80000.0;
+var soften = 0.1;
+var damping = 0.99;
+var max_force = 80.0;
 var synthesis_radius = 50;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
+
+func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_warning("无法打开矩阵文件: %s" % path)
+		return out
+
+	var text := file.get_as_text()
+	var lines := text.split("\n", false)
+	var row_count := 0
+
+	for line in lines:
+		var trimmed := line.strip_edges()
+		if trimmed.is_empty():
+			continue
+
+		var cells := trimmed.split(",", false)
+		if expected_cols > 0 and cells.size() != expected_cols:
+			push_warning("矩阵列数不匹配: %s, 期望=%d, 实际=%d, 行=%d" % [path, expected_cols, cells.size(), row_count])
+			return PackedFloat32Array()
+
+		for cell in cells:
+			out.append(float(cell.strip_edges()))
+
+		row_count += 1
+
+	if expected_rows > 0 and row_count != expected_rows:
+		push_warning("矩阵行数不匹配: %s, 期望=%d, 实际=%d" % [path, expected_rows, row_count])
+		return PackedFloat32Array()
+
+	return out
+
+func get_default_distance_matrix() -> PackedFloat32Array:
+	return PackedFloat32Array(
+		[20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 500, 800, 800, 800, 800, 800, 800, 800, 300, 300, 100, 100, 100, 100, 800, 300, 300]
+	)
+
+func get_default_force_matrix() -> PackedFloat32Array:
+	return PackedFloat32Array(
+		[2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 10, 10, 10, 10, 20, 2, 2, 2, 2, 2, 2, 2, 5, 25, 2, 2, 2, 2, 2, 25, 25]
+	)
+
+func print_matrix(name: String, matrix: PackedFloat32Array, rows: int, cols: int) -> void:
+	if matrix.is_empty():
+		push_warning("矩阵为空: %s" % name)
+		return
+
+	print("\n========== %s (大小: %d × %d) ==========" % [name, rows, cols])
+	for r in range(rows):
+		var row_str = ""
+		for c in range(cols):
+			var idx = r * cols + c
+			if idx < matrix.size():
+				row_str += "%.1f, " % matrix[idx]
+			else:
+				row_str += "[越界], "
+		print("  [%d] %s" % [r, row_str])
+	print("================================================")
 
 func create_random_synthesis_matrix() -> PackedInt32Array:
 	# matrix[target_compound_species][basic_species] => 1 means required
@@ -135,6 +195,7 @@ func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: Pac
 	print("  基础粒子交互半径: %.1f" % [basic_interaction_radius])
 	print("  化合物交互半径: %.1f" % [compound_interaction_radius])
 	print("  力软化参数 soften: %.3f" % [soften])
+	print("  阻尼参数 damping: %.3f" % [damping])
 	print("  力限幅参数 max_force: %.3f" % [max_force])
 	print("  合成搜索半径: %.1f" % [synthesis_radius])
 	print("  化合物生命周期: %.0f 帧" % [compound_particle_lifetime])
@@ -145,7 +206,7 @@ func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
 	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 5000.0)
-	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 3000.0, compound_particle_lifetime)
+	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 50.0, compound_particle_lifetime)
 	var compound_max_lifetime = create_compound_max_lifetime()
 	var init_rng := RandomNumberGenerator.new()
 	init_rng.randomize()
@@ -179,9 +240,8 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 1,
 	synthesis_matrix = PackedInt32Array([
-		1, 1, 1, 1,
-		1, 0, 1, 0,
-		1, 0, 0, 1,
+		1, 1, 0,
+		1, 0, 1,
 	])
 	#
 	# 3) 手动设置合成映射 synthesis_map[src_species * compound_species_count + dst_species]
@@ -189,20 +249,19 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 0,
 	synthesis_map = PackedInt32Array([
-		1, 1, 1,
-		0, 0, 0,
-		0, 0, 0,
+		0, 1, 
+		1, 0, 
 	])		
 	#
 	# 4) 手动设置各类型初速度（长度 = compound_particle_species_count）
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([80.0, 40.0, 80.0])
+	compound_max_lifetime = PackedFloat32Array([80.0, 40.0])
 	#
 	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
 	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
-	compound_species_ratio = PackedFloat32Array([10, 100, 50])
+	compound_species_ratio = PackedFloat32Array([90, 1])
 	
 
 	# ============================================
@@ -215,17 +274,23 @@ func init_buffers_uniforms():
 	for i in range(compound_component_data.size()):
 		compound_component_data[i] = -1
 	
-	#var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,1, 1000)
-	#var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
-	
-	
-	var interaction_materix = PackedFloat32Array(
-		[20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 20, 800, 100, 20, 20, 20, 20, 500, 800, 800, 800, 800, 800, 800, 800, 300, 300, 100, 100, 100, 100, 800, 300, 300]
-		)
-	
-	var interaction_materix2 = PackedFloat32Array(
-	[2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 2, 2, 2, 2, 10, 2, 2, 10, 10, 10, 10, 20, 2, 2, 2, 2, 2, 2, 2, 5, 25, 2, 2, 2, 2, 2, 25, 25]
-	)
+	# var interaction_materix = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,1, 1000)
+	# var interaction_materix2 = DataGenerator.get_random_symetric_interaction_matrix(basic_particle_species_count + compound_particle_species_count,0.1,10.0)
+
+	var total_species_count: int = int(basic_particle_species_count + compound_particle_species_count)
+	var interaction_materix := load_matrix_csv("res://data/distance.csv", total_species_count, total_species_count)
+	if interaction_materix.is_empty():
+		push_warning("distance.csv 加载失败，回退到内置 distance 矩阵")
+		interaction_materix = get_default_distance_matrix()
+
+	var interaction_materix2 := load_matrix_csv("res://data/force.csv", total_species_count, total_species_count)
+	if interaction_materix2.is_empty():
+		push_warning("force.csv 加载失败，回退到内置 force 矩阵")
+		interaction_materix2 = get_default_force_matrix()
+
+	# 打印加载的交互矩阵用于调试
+	print_matrix("距离交互矩阵 (Distance Matrix) - interaction_materix", interaction_materix, total_species_count, total_species_count)
+	print_matrix("力交互矩阵 (Force Matrix) - interaction_materix2", interaction_materix2, total_species_count, total_species_count)
 	#
 	var inputs = [
 		random_data.positions,
@@ -336,27 +401,26 @@ func run_simulation():
 		
 	
 	var params := PackedFloat32Array([
-		mode,                    # mode
-		camera_center.x,        # camera_center_x
-		camera_center.y,        # camera_center_y
-		zoom,                   # zoom
-		basic_particle_count,                  # basic_particle_count
-		basic_particle_species_count,                    # basic_particle_species_count (修正为4)
-		basic_particle_radius,                    # basic_particle_radius
-		float(size.x),          # image_size (添加缺失的字段)
-		compound_particle_max_count,
-		compound_particle_species_count,
-		compound_particle_radius,
-		synthesis_radius,
-		soften,
-		compound_interaction_radius,
-		basic_interaction_radius,
-		max_force,
-		#1.5,
-		#1.1,
-		#1.74,
-		#1.52,
-		#0.0 # padding to 4
+		mode,                           # mode
+		camera_center.x,                # camera_center_x
+		camera_center.y,                # camera_center_y
+		zoom,                           # zoom
+		basic_particle_count,           # basic_particle_count
+		basic_particle_species_count,   # basic_particle_species_count
+		basic_particle_radius,          # basic_particle_radius
+		float(size.x),                  # image_size
+		compound_particle_max_count,    # compound_particle_max_count
+		compound_particle_species_count,# compound_particle_species_count
+		compound_particle_radius,       # compound_particle_radius
+		synthesis_radius,               # synthesis_radius
+		soften,                         # soften
+		damping,                        # damping
+		compound_interaction_radius,    # compound_interaction_radius
+		basic_interaction_radius,       # basic_interaction_radius
+		max_force,                      # max_force
+		0.0,                            # padding_0 (16-byte 对齐)
+		0.0,                            # padding_1
+		0.0,                            # padding_2
 	])
 	var params_bytes := PackedByteArray()
 	params_bytes.append_array(params.to_byte_array())

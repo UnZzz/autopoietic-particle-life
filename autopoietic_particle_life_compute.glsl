@@ -126,6 +126,7 @@ layout(push_constant, std430) uniform Params {
     float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
 
     float soften; // 力软化参数（防止近距离数值爆炸）
+    float damping; // 速度阻尼系数（每步速度衰减）
     float compound_interaction_radius; // 复合粒子受力作用范围（参与力计算的最大距离）
     float basic_interaction_radius; // 基础粒子受力作用范围（参与力计算的最大距离）
     float max_force; // 力限幅参数（避免单步速度突变）
@@ -139,13 +140,14 @@ float apply_force(float stable_distance_ratio, float f, float dist, float soften
     if (abs(f) < 0.001) return 0.0;
 
     float interaction_force = -cos(dist * PI * 1.0/(2.0 * stable_distance_ratio)) * f;
-    if(dist > stable_distance_ratio * 2){
-        interaction_force = f;
+    if(dist > stable_distance_ratio * 3){
+    
+        interaction_force = 0 ;// ((dist/stable_distance_ratio) * (dist/stable_distance_ratio)); // 经典的反平方定律衰减
     }
 
     // 再做软化和限幅，避免近距离数值爆炸 dist * dist + softening * softening
-    float softened_dist = sqrt( softening * dist * dist);
-    float force_mag = interaction_force / softened_dist;
+    float softened_dist = sqrt(dist * dist + softening * softening);
+    float force_mag = interaction_force;// / ((softened_dist/stable_distance_ratio) * (softened_dist/stable_distance_ratio)); // 经典的反平方定律衰减 + 软化
 
     return clamp(force_mag, -max_force, max_force);
 }
@@ -212,7 +214,7 @@ void run_sim(){
 
     // 缺省仿真参数（当前 push constant 中未提供）
     float dt = 0.5;
-    float damping = 0.9;
+    float damping = clamp(params.damping, 0.0, 1.0);
     float basic_interaction_radius = max(params.basic_interaction_radius, 1.0);
     float compound_interaction_radius = max(params.compound_interaction_radius, 1.0);
     float mixed_interaction_radius = max(basic_interaction_radius, compound_interaction_radius);
