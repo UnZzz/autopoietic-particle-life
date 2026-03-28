@@ -17,7 +17,7 @@ var buffers : Array[RID]
 var uniforms : Array[RDUniform]
 
 
-var basic_particle_count = 2048;
+var basic_particle_count = 1024;
 var basic_particle_species_count = 4;
 var basic_particle_radius = 5;
 var basic_interaction_radius = 50.0;
@@ -26,6 +26,8 @@ var compound_particle_max_count = 50000;
 var compound_particle_species_count = 3;
 var compound_particle_radius = 10;
 var compound_interaction_radius = 1000.0;
+var soften = 0.5;
+var max_force = 80000.0;
 var synthesis_radius = 50;
 var compound_particle_lifetime = 100;
 var initial_compound_alive_count = 64;
@@ -132,6 +134,8 @@ func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: Pac
 	print("  化合物粒子数: %d, 种类数: %d" % [compound_particle_max_count, compound_particle_species_count])
 	print("  基础粒子交互半径: %.1f" % [basic_interaction_radius])
 	print("  化合物交互半径: %.1f" % [compound_interaction_radius])
+	print("  力软化参数 soften: %.3f" % [soften])
+	print("  力限幅参数 max_force: %.3f" % [max_force])
 	print("  合成搜索半径: %.1f" % [synthesis_radius])
 	print("  化合物生命周期: %.0f 帧" % [compound_particle_lifetime])
 	print("  初始活跃化合物数: %d / %d" % [initial_compound_alive_count, compound_particle_max_count])
@@ -175,7 +179,7 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 1,
 	synthesis_matrix = PackedInt32Array([
-		1, 1, 0, 0,
+		1, 1, 1, 1,
 		1, 0, 1, 0,
 		1, 0, 0, 1,
 	])
@@ -194,7 +198,7 @@ func init_buffers_uniforms():
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([80.0, 40.0, 40.0])
+	compound_max_lifetime = PackedFloat32Array([80.0, 40.0, 80.0])
 	#
 	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
 	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
@@ -344,10 +348,10 @@ func run_simulation():
 		compound_particle_species_count,
 		compound_particle_radius,
 		synthesis_radius,
-		0.0,
+		soften,
 		compound_interaction_radius,
 		basic_interaction_radius,
-		1.2,
+		max_force,
 		#1.5,
 		#1.1,
 		#1.74,

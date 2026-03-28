@@ -125,10 +125,10 @@ layout(push_constant, std430) uniform Params {
     float compound_particle_radius;
     float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
 
-    float placeholder_compound_lifetime; // 已废弃：寿命改为按类型buffer输入
+    float soften; // 力软化参数（防止近距离数值爆炸）
     float compound_interaction_radius; // 复合粒子受力作用范围（参与力计算的最大距离）
     float basic_interaction_radius; // 基础粒子受力作用范围（参与力计算的最大距离）
-    float placeholder3; // 占位符，保持16字节对齐
+    float max_force; // 力限幅参数（避免单步速度突变）
 } params;
 
 // Apply a softened and capped force
@@ -219,8 +219,8 @@ void run_sim(){
     float basic_collision_radius = max(params.basic_particle_radius, 0.5);
     float compound_collision_radius = max(params.compound_particle_radius, 0.5);
     float collision_strength = 3.0;
-    float force_softening = 0.1;
-    float max_force = 8.0;
+    float force_softening = max(params.soften, 0.0001);
+    float max_force = max(params.max_force, 0.0001);
     float basic_max_velocity = max(params.basic_particle_radius * 30.0, 20.0);
     float compound_max_velocity = max(params.compound_particle_radius * 30.0, 20.0);
 
