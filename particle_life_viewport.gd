@@ -22,16 +22,16 @@ var basic_particle_species_count = 3;
 var basic_particle_radius = 5;
 var basic_interaction_radius = 50.0;
 
-var compound_particle_max_count = 4096;
+var compound_particle_max_count = 2048;
 var compound_particle_species_count = 2;
 var compound_particle_radius = 10;
-var compound_interaction_radius = 1000.0;
-var soften = 0.1;
-var damping = 0.99;
-var max_force = 80.0;
-var synthesis_radius = 50;
+var compound_interaction_radius = 800.0;
+var soften = 0.5;
+var damping = 0.8;
+var max_force = 1;
+var synthesis_radius = 100;
 var compound_particle_lifetime = 100;
-var initial_compound_alive_count = 64;
+var initial_compound_alive_count = 604;
 
 func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
@@ -45,6 +45,10 @@ func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> Pa
 	var row_count := 0
 
 	for line in lines:
+		
+		
+		
+		
 		var trimmed := line.strip_edges()
 		if trimmed.is_empty():
 			continue
@@ -206,7 +210,7 @@ func init_buffers_uniforms():
 	
 	#storage part - generate random particle data (匹配run_simulation中的参数)
 	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 5000.0)
-	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 50.0, compound_particle_lifetime)
+	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 5000.0, compound_particle_lifetime)
 	var compound_max_lifetime = create_compound_max_lifetime()
 	var init_rng := RandomNumberGenerator.new()
 	init_rng.randomize()
@@ -249,8 +253,8 @@ func init_buffers_uniforms():
 		#1, 1,
 		#0, 0,
 	synthesis_map = PackedInt32Array([
-		0, 1, 
-		1, 0, 
+		1, 1, 
+		0, 0, 
 	])		
 	#
 	# 4) 手动设置各类型初速度（长度 = compound_particle_species_count）
@@ -261,7 +265,7 @@ func init_buffers_uniforms():
 	#
 	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
 	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
-	compound_species_ratio = PackedFloat32Array([90, 1])
+	compound_species_ratio = PackedFloat32Array([1, 5])
 	
 
 	# ============================================

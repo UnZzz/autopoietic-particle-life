@@ -141,13 +141,12 @@ float apply_force(float stable_distance_ratio, float f, float dist, float soften
 
     float interaction_force = -cos(dist * PI * 1.0/(2.0 * stable_distance_ratio)) * f;
     if(dist > stable_distance_ratio * 3){
-    
-        interaction_force = 0 ;// ((dist/stable_distance_ratio) * (dist/stable_distance_ratio)); // 经典的反平方定律衰减
+        interaction_force = 0;
     }
 
     // 再做软化和限幅，避免近距离数值爆炸 dist * dist + softening * softening
-    float softened_dist = sqrt(dist * dist + softening * softening);
-    float force_mag = interaction_force;// / ((softened_dist/stable_distance_ratio) * (softened_dist/stable_distance_ratio)); // 经典的反平方定律衰减 + 软化
+    float softened_dist = sqrt( softening * dist * dist);
+    float force_mag = interaction_force;// / softened_dist;
 
     return clamp(force_mag, -max_force, max_force);
 }
