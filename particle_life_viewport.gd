@@ -37,7 +37,7 @@ func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> Pa
 	var out := PackedFloat32Array()
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		push_warning("无法打开矩阵文件: %s" % path)
+		push_warning("Failed to open matrix file: %s" % path)
 		return out
 
 	var text := file.get_as_text()
@@ -46,16 +46,13 @@ func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> Pa
 
 	for line in lines:
 		
-		
-		
-		
 		var trimmed := line.strip_edges()
 		if trimmed.is_empty():
 			continue
 
 		var cells := trimmed.split(",", false)
 		if expected_cols > 0 and cells.size() != expected_cols:
-			push_warning("矩阵列数不匹配: %s, 期望=%d, 实际=%d, 行=%d" % [path, expected_cols, cells.size(), row_count])
+			push_warning("Matrix column count mismatch: %s, expected=%d, actual=%d, row=%d" % [path, expected_cols, cells.size(), row_count])
 			return PackedFloat32Array()
 
 		for cell in cells:
@@ -64,7 +61,7 @@ func load_matrix_csv(path: String, expected_rows: int, expected_cols: int) -> Pa
 		row_count += 1
 
 	if expected_rows > 0 and row_count != expected_rows:
-		push_warning("矩阵行数不匹配: %s, 期望=%d, 实际=%d" % [path, expected_rows, row_count])
+		push_warning("Matrix row count mismatch: %s, expected=%d, actual=%d" % [path, expected_rows, row_count])
 		return PackedFloat32Array()
 
 	return out
@@ -81,10 +78,10 @@ func get_default_force_matrix() -> PackedFloat32Array:
 
 func print_matrix(name: String, matrix: PackedFloat32Array, rows: int, cols: int) -> void:
 	if matrix.is_empty():
-		push_warning("矩阵为空: %s" % name)
+		push_warning("Matrix is empty: %s" % name)
 		return
 
-	print("\n========== %s (大小: %d × %d) ==========" % [name, rows, cols])
+	print("\n========== %s (Size: %d x %d) ==========" % [name, rows, cols])
 	for r in range(rows):
 		var row_str = ""
 		for c in range(cols):
@@ -92,7 +89,7 @@ func print_matrix(name: String, matrix: PackedFloat32Array, rows: int, cols: int
 			if idx < matrix.size():
 				row_str += "%.1f, " % matrix[idx]
 			else:
-				row_str += "[越界], "
+				row_str += "[Out of bounds], "
 		print("  [%d] %s" % [r, row_str])
 	print("================================================")
 
@@ -107,7 +104,7 @@ func create_random_synthesis_matrix() -> PackedInt32Array:
 		if basic_particle_species_count <= 0:
 			continue
 
-		# 每个配方至少需要2种不同基础粒子；若基础种类不足2则退化为1
+		# Each recipe requires at least 2 different basic species; if fewer than 2 exist, fall back to 1.
 		var max_requirements = min(2, basic_particle_species_count)
 		var min_requirements = min(2, basic_particle_species_count)
 		var requirements = rng.randi_range(min_requirements, max_requirements)
@@ -127,7 +124,7 @@ func create_manual_synthesis_map() -> PackedInt32Array:
 	var synthesis_map := PackedInt32Array()
 	synthesis_map.resize(compound_particle_species_count * compound_particle_species_count)
 
-	# 手动指定示例：每个种类可向下一个种类合成（环状）
+	# Manual example: each species can synthesize into the next species (cyclic).
 	for src in range(compound_particle_species_count):
 		var dst = (src + 1) % compound_particle_species_count
 		synthesis_map[src * compound_particle_species_count + dst] = 1
@@ -145,7 +142,7 @@ func create_compound_max_lifetime() -> PackedFloat32Array:
 	var lifetimes := PackedFloat32Array()
 	lifetimes.resize(compound_particle_species_count)
 	for i in range(compound_particle_species_count):
-		# 以统一寿命为基准，为不同类型提供不同最大寿命
+		# Use a unified baseline lifetime and assign different max lifetimes by species.
 		lifetimes[i] = compound_particle_lifetime * (0.8 + 0.2 * float(i))
 	return lifetimes
 
@@ -155,60 +152,60 @@ func create_compound_species_ratio() -> PackedFloat32Array:
 	if compound_particle_species_count <= 0:
 		return ratios
 
-	# 默认均匀分配各类型复合粒子的数量上限比例
+	# Default to uniform allocation of per-species compound count caps.
 	var equal_ratio := 1.0 / float(compound_particle_species_count)
 	for i in range(compound_particle_species_count):
 		ratios[i] = equal_ratio
 	return ratios
 
 func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array, compound_max_lifetime: PackedFloat32Array):
-	# 打印合成关系矩阵
-	print("\n========== 合成关系矩阵 (Synthesis Matrix) ==========")
-	print("说明: [化合物种类][基础粒子种类] => 1表示需要该基础粒子")
+	# Print synthesis matrix
+	print("\n========== Synthesis Matrix ==========")
+	print("Meaning: [compound species][basic species] => 1 means this basic species is required")
 	for target in range(compound_particle_species_count):
 		var row = []
 		for basic in range(basic_particle_species_count):
 			var val = synthesis_matrix[target * basic_particle_species_count + basic]
 			row.append(str(val))
-		print("  化合物类型 %d 需要: [%s]" % [target, ", ".join(row)])
+		print("  Compound species %d requires: [%s]" % [target, ", ".join(row)])
 	
-	# 打印合成映射关系
-	print("\n========== 合成映射图 (Synthesis Map) ==========")
-	print("说明: [源化合物种类][目标化合物种类] => 1表示允许该合成")
+	# Print synthesis map
+	print("\n========== Synthesis Map ==========")
+	print("Meaning: [source compound species][target compound species] => 1 means allowed")
 	for src in range(compound_particle_species_count):
 		var row = []
 		for dst in range(compound_particle_species_count):
 			var val = synthesis_map[src * compound_particle_species_count + dst]
 			row.append(str(val))
-		print("  源类型 %d -> 目标 [%s]" % [src, ", ".join(row)])
+		print("  Source %d -> Targets [%s]" % [src, ", ".join(row)])
 	
-	# 打印化合物初始速度
-	print("\n========== 化合物初始速度 (Compound Initial Velocity) ==========")
+	# Print compound initial velocity
+	print("\n========== Compound Initial Velocity ==========")
 	for i in range(compound_particle_species_count):
-		print("  化合物类型 %d: 速度 = %.2f" % [i, compound_initial_velocity[i]])
+		print("  Compound species %d: velocity = %.2f" % [i, compound_initial_velocity[i]])
 
-	# 打印按类型最大寿命
-	print("\n========== 化合物最大寿命 (Compound Max Lifetime By Species) ==========")
+	# Print max lifetime by species
+	print("\n========== Compound Max Lifetime By Species ==========")
 	for i in range(compound_particle_species_count):
-		print("  化合物类型 %d: 最大寿命 = %.2f" % [i, compound_max_lifetime[i]])
+		print("  Compound species %d: max lifetime = %.2f" % [i, compound_max_lifetime[i]])
 	
-	# 打印参数摘要
-	print("\n========== 仿真参数摘要 (Simulation Parameters Summary) ==========")
-	print("  基础粒子数: %d, 种类数: %d" % [basic_particle_count, basic_particle_species_count])
-	print("  化合物粒子数: %d, 种类数: %d" % [compound_particle_max_count, compound_particle_species_count])
-	print("  基础粒子交互半径: %.1f" % [basic_interaction_radius])
-	print("  化合物交互半径: %.1f" % [compound_interaction_radius])
-	print("  力软化参数 soften: %.3f" % [soften])
-	print("  阻尼参数 damping: %.3f" % [damping])
-	print("  力限幅参数 max_force: %.3f" % [max_force])
-	print("  合成搜索半径: %.1f" % [synthesis_radius])
-	print("  化合物生命周期: %.0f 帧" % [compound_particle_lifetime])
-	print("  初始活跃化合物数: %d / %d" % [initial_compound_alive_count, compound_particle_max_count])
+	# Print parameter summary
+	print("\n========== Simulation Parameters Summary ==========")
+	print("  Basic particles: %d, species: %d" % [basic_particle_count, basic_particle_species_count])
+	print("  Compound particles: %d, species: %d" % [compound_particle_max_count, compound_particle_species_count])
+	print("  Basic interaction radius: %.1f" % [basic_interaction_radius])
+	print("  Compound interaction radius: %.1f" % [compound_interaction_radius])
+	print("  Force softening (soften): %.3f" % [soften])
+	print("  Damping: %.3f" % [damping])
+	print("  Max force clamp: %.3f" % [max_force])
+	print("  Synthesis search radius: %.1f" % [synthesis_radius])
+	print("  Compound lifetime: %.0f frames" % [compound_particle_lifetime])
+	print("  Initially active compounds: %d / %d" % [initial_compound_alive_count, compound_particle_max_count])
 	print("================================================\n")
 
 func init_buffers_uniforms():
 	
-	#storage part - generate random particle data (匹配run_simulation中的参数)
+	# storage part - generate random particle data (must match run_simulation parameters)
 	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 5000.0)
 	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 5000.0, compound_particle_lifetime)
 	var compound_max_lifetime = create_compound_max_lifetime()
@@ -231,16 +228,16 @@ func init_buffers_uniforms():
 	var compound_initial_velocity = create_compound_initial_velocity()
 	var compound_species_ratio = create_compound_species_ratio()
 
-	# ===== 手动指定合成参数示例（按需取消注释） =====
-	# 用法：将下面需要的行取消注释，并按你的种类数填写数据。
-	# 注意：长度必须严格匹配，否则会导致GPU读取错位。
+	# ===== Manual synthesis parameter examples (uncomment as needed) =====
+	# Usage: Uncomment the lines you need below and fill data by your species count.
+	# Note: Array lengths must match exactly, otherwise GPU reads will be misaligned.
 	#
-	# 1) 手动设置合成搜索半径
+	# 1) Manually set synthesis search radius
 	# synthesis_radius = 120.0
 	#
-	# 2) 手动设置合成配方矩阵 synthesis_matrix[target_species * basic_species_count + basic_species]
-	# 示例（compound=2, basic=2）：
-	# target 0 需要 basic0 + basic1；target 1 仅需要 basic1
+	# 2) Manually set synthesis recipe matrix synthesis_matrix[target_species * basic_species_count + basic_species]
+	# Example (compound=2, basic=2):
+	# target 0 requires basic0 + basic1; target 1 only requires basic1
 		#1, 1,
 		#0, 1,
 	synthesis_matrix = PackedInt32Array([
@@ -248,8 +245,8 @@ func init_buffers_uniforms():
 		1, 0, 1,
 	])
 	#
-	# 3) 手动设置合成映射 synthesis_map[src_species * compound_species_count + dst_species]
-	# 示例：0可合成到0和1，1可合成到1
+	# 3) Manually set synthesis map synthesis_map[src_species * compound_species_count + dst_species]
+	# Example: 0 can synthesize to 0 and 1, and 1 can synthesize to 1
 		#1, 1,
 		#0, 0,
 	synthesis_map = PackedInt32Array([
@@ -257,20 +254,20 @@ func init_buffers_uniforms():
 		0, 0, 
 	])		
 	#
-	# 4) 手动设置各类型初速度（长度 = compound_particle_species_count）
+	# 4) Manually set initial speed for each species (length = compound_particle_species_count)
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
-	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
+	# 5) Manually set max lifetime for each species (length = compound_particle_species_count)
 	compound_max_lifetime = PackedFloat32Array([80.0, 20.0])
 	#
-	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
-	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
+	# 6) Manually set species ratio (length = compound_particle_species_count)
+	# Note: the shader computes each species cap using this ratio and compound_particle_max_count
 	compound_species_ratio = PackedFloat32Array([2, 3])
 	
 
 	# ============================================
 
-	# 打印生成的随机数据
+	# Print generated synthesis data
 	print_synthesis_data(synthesis_matrix, synthesis_map, compound_initial_velocity, compound_max_lifetime)
 
 	var compound_component_data := PackedInt32Array()
@@ -284,17 +281,17 @@ func init_buffers_uniforms():
 	var total_species_count: int = int(basic_particle_species_count + compound_particle_species_count)
 	var interaction_materix := load_matrix_csv("res://data/distance.csv", total_species_count, total_species_count)
 	if interaction_materix.is_empty():
-		push_warning("distance.csv 加载失败，回退到内置 distance 矩阵")
+		push_warning("Failed to load distance.csv, falling back to built-in distance matrix")
 		interaction_materix = get_default_distance_matrix()
 
 	var interaction_materix2 := load_matrix_csv("res://data/force.csv", total_species_count, total_species_count)
 	if interaction_materix2.is_empty():
-		push_warning("force.csv 加载失败，回退到内置 force 矩阵")
+		push_warning("Failed to load force.csv, falling back to built-in force matrix")
 		interaction_materix2 = get_default_force_matrix()
 
-	# 打印加载的交互矩阵用于调试
-	print_matrix("距离交互矩阵 (Distance Matrix) - interaction_materix", interaction_materix, total_species_count, total_species_count)
-	print_matrix("力交互矩阵 (Force Matrix) - interaction_materix2", interaction_materix2, total_species_count, total_species_count)
+	# Print loaded interaction matrices for debugging
+	print_matrix("Distance Matrix - interaction_materix", interaction_materix, total_species_count, total_species_count)
+	print_matrix("Force Matrix - interaction_materix2", interaction_materix2, total_species_count, total_species_count)
 	#
 	var inputs = [
 		random_data.positions,
@@ -422,7 +419,7 @@ func run_simulation():
 		compound_interaction_radius,    # compound_interaction_radius
 		basic_interaction_radius,       # basic_interaction_radius
 		max_force,                      # max_force
-		0.0,                            # padding_0 (16-byte 对齐)
+		0.0,                            # padding_0 (16-byte alignment)
 		0.0,                            # padding_1
 		0.0,                            # padding_2
 	])
@@ -431,8 +428,8 @@ func run_simulation():
 
 	main_rd.compute_list_set_push_constant(compute_list, params_bytes, params_bytes.size())
 	
-	# 根据最大粒子数量计算dispatch参数（shader里 local_size_x = 4）
-	# 向上取整: ceil(max(basic_particle_count, compound_particle_max_count) / 4)
+	# Compute dispatch params from max particle count (shader local_size_x = 4)
+	# Round up: ceil(max(basic_particle_count, compound_particle_max_count) / 4)
 	var total_sim_particles: int = max(basic_particle_count, compound_particle_max_count)
 	var dispatch_groups: int = int((total_sim_particles + 3) / 4)
 	main_rd.compute_list_dispatch(compute_list, dispatch_groups, 1, 1)

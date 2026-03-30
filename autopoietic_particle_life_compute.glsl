@@ -10,13 +10,13 @@ struct MyVec2 { vec2 v; };
 layout(set = 0, binding = 0, std430) buffer BasicParticlePosBuffer {
     MyVec2 data[];
 }
-basic_particle_pos_buffer; // 存储基础粒子的位置，index计算时需要考虑basic_particle_species_count和basic_particle_count，即index = particle_id * basic_particle_species_count + species_id
+basic_particle_pos_buffer; // Stores basic particle positions. Indexing depends on basic_particle_species_count and basic_particle_count: index = particle_id * basic_particle_species_count + species_id
 
 // A binding to the buffer we create in our script
 layout(set = 0, binding = 1, std430) buffer BasicParticleVelBuffer {
     MyVec2 data[];
 }
-basic_particle_vel_buffer; // 存储基础粒子的速度，index计算时需要考虑basic_particle_species_count和basic_particle_count，即index = particle_id * basic_particle_species_count + species_id
+basic_particle_vel_buffer; // Stores basic particle velocities. Indexing depends on basic_particle_species_count and basic_particle_count: index = particle_id * basic_particle_species_count + species_id
 
 layout(set = 0, binding = 9, std430) buffer BasicParticleIsExistBuffer {
     int data[];
@@ -44,67 +44,73 @@ layout(set = 0, binding = 5, std430) buffer CompoundParticleLifeTimeBuffer {
     float data[];
 }
 compound_particle_lifetime_buffer; 
-// // 存储复合粒子已经存在的时间，用于控制复合粒子的生命周期，单位可以是仿真步数或者秒，具体取决于仿真参数设置
-// // index = compound_id (0 到 compound_particle_count-1)
-// // 当时间归零时，对应的exist_buffer中的值改为0，并恢复组成该复合粒子的基础粒子在exist_buffer中的值，
-// // 其位置以及速度根据当前组成该复合粒子的基础粒子的位置以及速度来设置
+// // Stores how long each compound particle has existed, used to control compound lifetime.
+// // The unit can be simulation steps or seconds, depending on simulation parameters.
+// // index = compound_id (0 to compound_particle_count-1)
+// // When lifetime reaches zero, set the corresponding exist_buffer value to 0,
+// // and restore exist_buffer values for the basic particles that formed this compound.
+// // Their position and velocity are set based on the current component basic particles.
 
 
 layout(set = 0, binding = 6, std430) buffer CompoundParticleIsExistBuffer {
     int data[];
 } // 0 = not exist, 1 = exist
 compound_particle_is_exist_buffer; 
-// // 存储复合粒子是否存在的信息，0表示不存在，1表示存在
-// // index = compound_id (0 到 compound_particle_count-1)
+// // Stores whether each compound particle exists: 0 = not exist, 1 = exist.
+// // index = compound_id (0 to compound_particle_count-1)
 
 layout(set = 0, binding = 10, std430) buffer CompoundParticleComponentBuffer {
     int data[];
 }
 compound_particle_component_buffer;
-// // 存储复合粒子由哪些具体索引的基础粒子组成
+// // Stores which exact indexed basic particles each compound particle is composed of.
 // // index = compound_id * basic_particle_species_count + species_slot
-// // 其中species_slot范围为 0 到 (basic_particle_species_count-1)
-// // -1表示该species_slot中不包含任何基础粒子
-// // 假设每种基础粒子最多用一个槽位来组成复合粒子，所以每个复合粒子占用basic_particle_species_count个int值
+// // species_slot ranges from 0 to (basic_particle_species_count-1)
+// // -1 means no basic particle is present in this species_slot.
+// // Assume at most one slot per basic species is used to form a compound,
+// // so each compound particle uses basic_particle_species_count int values.
 
 
 
 layout(set = 0, binding = 11, std430) buffer SynthesisMatrixBuffer {
     int data[];
-} // 合成配方信息，1表示对应的基础粒子种类在合成中需要存在，0表示不需要存在, 每个配方占用basic_particle_species_count个int值，配方数量等于compound_particle_species_count
-synthesis_matrix_buffer; // [i][j] i值为复合粒子种类，j值为基础粒子种类, value=1表示该基础粒子种类在合成该复合粒子时需要存在，value=0表示不需要存在
+} // Synthesis recipe data: 1 means the corresponding basic species is required for synthesis, 0 means not required. Each recipe uses basic_particle_species_count int values, and recipe count equals compound_particle_species_count.
+synthesis_matrix_buffer; // [i][j]: i is compound species, j is basic species. value=1 means this basic species must exist to synthesize that compound species; value=0 means not required.
 
 layout(set = 0, binding = 12, std430) buffer SynthesisMapBuffer {
     int data[];
 }
-synthesis_map_buffer; // 记录哪个种类的复合粒子可以合成哪个种类的复合粒子
-// 一个复合粒子可能不能进行合成，但也可能合成一个以上种类的复合粒子
-// // 当所有需要的基础粒子都位于复合粒子的可合成范围内部后，再周围的可合成范围内随机选择一个位置和方向生成一个新的复合粒子。并且把原来的基础粒子标记为不存在，也就是 is_exist_buffer中对应位置的值改为0，并把原来的基础粒子的索引保存到 compound_particle_component_buffer 中
+synthesis_map_buffer; // Records which compound species can synthesize which target compound species.
+// A compound particle may not be able to synthesize, or it may synthesize more than one target species.
+// // When all required basic particles are within synthesis range of the compound,
+// // randomly choose a nearby position and direction in that range to spawn a new compound particle.
+// // Then mark the original basic particles as not existing (set is_exist_buffer entries to 0),
+// // and store their original indices in compound_particle_component_buffer.
 
 layout(set = 0, binding = 13, std430) buffer CompoundInitialVelocityBuffer {
     float data[];
 }
-compound_initial_velocity_buffer; // 存储每种复合粒子在生成时的初始速度大小，方向可以随机生成, 每个复合粒子种类占用一个float值
+compound_initial_velocity_buffer; // Stores the initial speed magnitude for each compound species at spawn; direction can be randomized. One float per compound species.
 
 layout(set = 0, binding = 14, std430) buffer CompoundMaxLifeTimeBySpeciesBuffer {
     float data[];
 }
-compound_max_lifetime_by_species_buffer; // 每种复合粒子的最大寿命
+compound_max_lifetime_by_species_buffer; // Maximum lifetime for each compound species.
 
 layout(set = 0, binding = 15, std430) buffer CompoundSpeciesRatioBuffer {
     float data[];
 }
-compound_species_ratio_buffer; // 每种复合粒子的目标占比（按总复合粒子上限归一化计算每种上限）
+compound_species_ratio_buffer; // Target ratio for each compound species (used to derive per-species caps normalized by total compound max count).
 
 layout(set = 0, binding = 7, std430) buffer InteractionMatrixBuffer {
     float data[];
 }
-particle_interaction_matrix_buffer_1; //决定两个粒子之间稳定距离，但是数值并不是距离值, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
+particle_interaction_matrix_buffer_1; // Controls stable-distance behavior between two particles (the value is not a direct distance). Compound species are stored after basic species, so index calculations must account for basic_particle_species_count and basic_particle_count.
 
 layout(set = 0, binding = 8, std430) buffer InteractionMatrixBuffer2 {
     float data[];
 }
-particle_interaction_matrix_buffer_2; //决定两个粒子之间相互作用的强度，也就是经典的force, compound particle接在basic particle后面存储，所以index计算时需要考虑basic_particle_species_count和basic_particle_count
+particle_interaction_matrix_buffer_2; // Controls interaction strength between two particles (the classic force term). Compound species are stored after basic species, so index calculations must account for basic_particle_species_count and basic_particle_count.
 
 
 layout(set = 0, binding = 16, rgba32f) uniform image2D OUTPUT_TEXTURE;
@@ -115,28 +121,28 @@ layout(push_constant, std430) uniform Params {
 	float camera_center_y;
 	float zoom;
 
-    float basic_particle_count; //单个种类基础粒子数量
-    float basic_particle_species_count; //基础粒子种类数量，总共粒子数量 = basic_particle_count * basic_particle_species_count
+    float basic_particle_count; // Number of basic particles per species.
+    float basic_particle_species_count; // Number of basic species; total basic particles = basic_particle_count * basic_particle_species_count.
     float basic_particle_radius;
-    float image_size; // 添加缺失的image_size字段
+    float image_size; // Added missing image_size field.
 
-    float compound_particle_max_count; //复合粒子最大总数量 注意：复合粒子不区分种类，所有复合粒子都在一起存储，种类信息存储在compound_species_buffer中
-    float compound_particle_species_count; //复合粒子种类数量
+    float compound_particle_max_count; // Maximum total number of compound particles. Note: compounds are stored in one shared pool regardless of species; species info is stored in compound_species_buffer.
+    float compound_particle_species_count; // Number of compound species.
     float compound_particle_radius;
-    float synthesis_radius; // 合成时自身与基础粒子之间的最大距离，超过这个距离就不能合成了
+    float synthesis_radius; // Maximum distance between a compound and a basic particle for synthesis; beyond this range synthesis is not allowed.
 
-    float soften; // 力软化参数（防止近距离数值爆炸）
-    float damping; // 速度阻尼系数（每步速度衰减）
-    float compound_interaction_radius; // 复合粒子受力作用范围（参与力计算的最大距离）
-    float basic_interaction_radius; // 基础粒子受力作用范围（参与力计算的最大距离）
-    float max_force; // 力限幅参数（避免单步速度突变）
+    float soften; // Force softening parameter (prevents near-distance numerical explosion).
+    float damping; // Velocity damping factor (velocity decay per step).
+    float compound_interaction_radius; // Interaction range for compound particles (max distance participating in force computation).
+    float basic_interaction_radius; // Interaction range for basic particles (max distance participating in force computation).
+    float max_force; // Force clamp parameter (avoids sudden per-step velocity spikes).
 } params;
 
 // Apply a softened and capped force
 float apply_force(float stable_distance_ratio, float f, float dist, float softening, float max_force) {
     float PI = 3.14159265;
 
-    // 防止过小的力导致数值不稳定
+    // Prevent very small forces from causing numerical instability.
     if (abs(f) < 0.001) return 0.0;
 
     float interaction_force = -cos(dist * PI * 1.0/(2.0 * stable_distance_ratio)) * f;
@@ -144,7 +150,7 @@ float apply_force(float stable_distance_ratio, float f, float dist, float soften
         interaction_force = 0;
     }
 
-    // 再做软化和限幅，避免近距离数值爆炸 dist * dist + softening * softening
+    // Then apply softening and clamping to avoid near-distance numerical explosion (dist * dist + softening * softening).
     float softened_dist = sqrt( softening * dist * dist);
     float force_mag = interaction_force;// / softened_dist;
 
@@ -165,7 +171,7 @@ void draw_circle(vec2 center, float radius, vec4 color) {
     ivec2 min_pix = ivec2(floor(center - radius));
     ivec2 max_pix = ivec2(ceil(center + radius));
     
-    // 添加边界限制，防止越界访问
+    // Add bounds restriction to prevent out-of-range access.
     int image_size_int = int(params.image_size);
     min_pix = max(min_pix, ivec2(0));
     max_pix = min(max_pix, ivec2(image_size_int - 1));
@@ -174,7 +180,7 @@ void draw_circle(vec2 center, float radius, vec4 color) {
         for (int y = min_pix.y; y <= max_pix.y; y++) {
             vec2 p = vec2(x, y);
             if (length(p - center) <= radius) {
-                // 再次确认坐标在范围内
+                // Re-check that coordinates are in range.
                 if (x >= 0 && x < image_size_int && y >= 0 && y < image_size_int) {
                     imageStore(OUTPUT_TEXTURE, ivec2(x, y), color);
                 }
@@ -183,17 +189,17 @@ void draw_circle(vec2 center, float radius, vec4 color) {
     }
 }
 
-// 获取指定种类的颜色
+// Get the color for a given species.
 vec3 get_species_color(int species) {
-    int s = species % 8; // 支持最多8种不同颜色
-    if (s == 0) return vec3(1.0, 0.0, 0.0);      // 鲜红色
-    else if (s == 1) return vec3(0.0, 1.0, 0.0); // 鲜绿色  
-    else if (s == 2) return vec3(0.0, 0.0, 1.0); // 鲜蓝色
-    else if (s == 3) return vec3(1.0, 1.0, 0.0); // 黄色
-    else if (s == 4) return vec3(1.0, 0.0, 1.0); // 紫红色
-    else if (s == 5) return vec3(0.0, 1.0, 1.0); // 青色
-    else if (s == 6) return vec3(1.0, 0.5, 0.0); // 橙色
-    else return vec3(0.5, 0.0, 1.0);             // 紫色
+    int s = species % 8; // Supports up to 8 different colors.
+    if (s == 0) return vec3(1.0, 0.0, 0.0);      // Bright red
+    else if (s == 1) return vec3(0.0, 1.0, 0.0); // Bright green
+    else if (s == 2) return vec3(0.0, 0.0, 1.0); // Bright blue
+    else if (s == 3) return vec3(1.0, 1.0, 0.0); // Yellow
+    else if (s == 4) return vec3(1.0, 0.0, 1.0); // Magenta
+    else if (s == 5) return vec3(0.0, 1.0, 1.0); // Cyan
+    else if (s == 6) return vec3(1.0, 0.5, 0.0); // Orange
+    else return vec3(0.5, 0.0, 1.0);             // Purple
 }
 
 void run_sim(){
@@ -211,7 +217,7 @@ void run_sim(){
     uint total_basic_particles = base_count * basic_species_count;
     uint total_species_count = basic_species_count + compound_species_count;
 
-    // 缺省仿真参数（当前 push constant 中未提供）
+    // Default simulation parameters (currently not provided by push constants).
     float dt = 0.5;
     float damping = clamp(params.damping, 0.0, 1.0);
     float basic_interaction_radius = max(params.basic_interaction_radius, 1.0);
@@ -556,7 +562,7 @@ void draw_texture() {
     uint basic_species_count = uint(params.basic_particle_species_count);
     uint total_basic_particles = basic_count * basic_species_count;
 
-    // 基础粒子绘制：按 invocation 步进遍历，避免依赖固定 dispatch 大小
+    // Basic particle rendering: iterate with invocation stride to avoid depending on fixed dispatch size.
     for (uint particle_id = id; particle_id < basic_count; particle_id += stride) {
         for (uint species = 0u; species < basic_species_count; species++) {
             uint index = particle_id * basic_species_count + species;
@@ -583,7 +589,7 @@ void draw_texture() {
     uint compound_max_count = uint(params.compound_particle_max_count);
     int compound_species_count = int(params.compound_particle_species_count);
 
-    // 复合粒子绘制：species 来自 compound_species_buffer，非法值直接跳过
+    // Compound particle rendering: species comes from compound_species_buffer; skip invalid values.
     for (uint compound_id = id; compound_id < compound_max_count; compound_id += stride) {
         if (compound_particle_is_exist_buffer.data[compound_id] == 0) {
             continue;
