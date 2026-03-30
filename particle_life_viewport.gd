@@ -93,71 +93,6 @@ func print_matrix(name: String, matrix: PackedFloat32Array, rows: int, cols: int
 		print("  [%d] %s" % [r, row_str])
 	print("================================================")
 
-func create_random_synthesis_matrix() -> PackedInt32Array:
-	# matrix[target_compound_species][basic_species] => 1 means required
-	var matrix := PackedInt32Array()
-	matrix.resize(compound_particle_species_count * basic_particle_species_count)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-
-	for target in range(compound_particle_species_count):
-		if basic_particle_species_count <= 0:
-			continue
-
-		# Each recipe requires at least 2 different basic species; if fewer than 2 exist, fall back to 1.
-		var max_requirements = min(2, basic_particle_species_count)
-		var min_requirements = min(2, basic_particle_species_count)
-		var requirements = rng.randi_range(min_requirements, max_requirements)
-
-		var picked := {}
-		while picked.size() < requirements:
-			var bs = rng.randi_range(0, basic_particle_species_count - 1)
-			picked[bs] = true
-
-		for bs in picked.keys():
-			matrix[target * basic_particle_species_count + int(bs)] = 1
-
-	return matrix
-
-func create_manual_synthesis_map() -> PackedInt32Array:
-	# map[src_compound_species][dst_compound_species] => 1 means allowed
-	var synthesis_map := PackedInt32Array()
-	synthesis_map.resize(compound_particle_species_count * compound_particle_species_count)
-
-	# Manual example: each species can synthesize into the next species (cyclic).
-	for src in range(compound_particle_species_count):
-		var dst = (src + 1) % compound_particle_species_count
-		synthesis_map[src * compound_particle_species_count + dst] = 1
-
-	return synthesis_map
-
-func create_compound_initial_velocity() -> PackedFloat32Array:
-	var v := PackedFloat32Array()
-	v.resize(compound_particle_species_count)
-	for i in range(compound_particle_species_count):
-		v[i] = 6.0 + float(i) * 0.5
-	return v
-
-func create_compound_max_lifetime() -> PackedFloat32Array:
-	var lifetimes := PackedFloat32Array()
-	lifetimes.resize(compound_particle_species_count)
-	for i in range(compound_particle_species_count):
-		# Use a unified baseline lifetime and assign different max lifetimes by species.
-		lifetimes[i] = compound_particle_lifetime * (0.8 + 0.2 * float(i))
-	return lifetimes
-
-func create_compound_species_ratio() -> PackedFloat32Array:
-	var ratios := PackedFloat32Array()
-	ratios.resize(compound_particle_species_count)
-	if compound_particle_species_count <= 0:
-		return ratios
-
-	# Default to uniform allocation of per-species compound count caps.
-	var equal_ratio := 1.0 / float(compound_particle_species_count)
-	for i in range(compound_particle_species_count):
-		ratios[i] = equal_ratio
-	return ratios
-
 func print_synthesis_data(synthesis_matrix: PackedInt32Array, synthesis_map: PackedInt32Array, compound_initial_velocity: PackedFloat32Array, compound_max_lifetime: PackedFloat32Array):
 	# Print synthesis matrix
 	print("\n========== Synthesis Matrix ==========")
@@ -208,7 +143,7 @@ func init_buffers_uniforms():
 	# storage part - generate random particle data (must match run_simulation parameters)
 	var random_data = DataGenerator.get_random_basic_data(basic_particle_count, basic_particle_species_count, 5000.0)
 	var random_data2 = DataGenerator.get_random_compound_data(compound_particle_max_count, compound_particle_species_count, 5000.0, compound_particle_lifetime)
-	var compound_max_lifetime = create_compound_max_lifetime()
+	var compound_max_lifetime = DataGenerator.create_compound_max_lifetime(compound_particle_species_count, compound_particle_lifetime)
 	var init_rng := RandomNumberGenerator.new()
 	init_rng.randomize()
 	for i in range(compound_particle_max_count):
@@ -223,10 +158,10 @@ func init_buffers_uniforms():
 				random_data2.lifetimes[i] = init_rng.randf_range(species_max_lifetime * 0.5, species_max_lifetime)
 			else:
 				random_data2.lifetimes[i] = init_rng.randf_range(compound_particle_lifetime * 0.5, compound_particle_lifetime)
-	var synthesis_matrix = create_random_synthesis_matrix()
-	var synthesis_map = create_manual_synthesis_map()
-	var compound_initial_velocity = create_compound_initial_velocity()
-	var compound_species_ratio = create_compound_species_ratio()
+	var synthesis_matrix = DataGenerator.create_random_synthesis_matrix(compound_particle_species_count, basic_particle_species_count)
+	var synthesis_map = DataGenerator.create_manual_synthesis_map(compound_particle_species_count)
+	var compound_initial_velocity = DataGenerator.create_compound_initial_velocity(compound_particle_species_count)
+	var compound_species_ratio = DataGenerator.create_compound_species_ratio(compound_particle_species_count)
 
 	# ===== Manual synthesis parameter examples (uncomment as needed) =====
 	# Usage: Uncomment the lines you need below and fill data by your species count.
