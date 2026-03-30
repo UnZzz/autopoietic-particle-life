@@ -24,6 +24,10 @@ window/size/viewport_height=1080
 
 project/assembly_name="Autopoietic Particle Life"
 
+[editor]
+
+movie_writer/movie_file="C:/Users/undef/WorkSpace/autopoietic-particle-life/QWQ.avi"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

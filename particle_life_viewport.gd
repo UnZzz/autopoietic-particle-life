@@ -25,7 +25,7 @@ var basic_interaction_radius = 50.0;
 var compound_particle_max_count = 2048;
 var compound_particle_species_count = 2;
 var compound_particle_radius = 10;
-var compound_interaction_radius = 800.0;
+var compound_interaction_radius = 500.0;
 var soften = 0.5;
 var damping = 0.8;
 var max_force = 1;
@@ -261,11 +261,11 @@ func init_buffers_uniforms():
 	# compound_initial_velocity = PackedFloat32Array([6.0, 8.0])
 	#
 	# 5) 手动设置各类型最大生命值（长度 = compound_particle_species_count）
-	compound_max_lifetime = PackedFloat32Array([80.0, 40.0])
+	compound_max_lifetime = PackedFloat32Array([80.0, 20.0])
 	#
 	# 6) 手动设置各类型数量占比（长度 = compound_particle_species_count）
 	# 说明：shader 会按该比例和 compound_particle_max_count 计算每种最大上限
-	compound_species_ratio = PackedFloat32Array([1, 5])
+	compound_species_ratio = PackedFloat32Array([2, 3])
 	
 
 	# ============================================
@@ -442,7 +442,7 @@ func run_simulation():
 	
 # CAMERA
 var camera_center : Vector2 = Vector2.ZERO
-var zoom : float = 0.82 # 0.52 # 0.16 # 0.24 #0.16 # 0.34 # 0.21 # 0.6
+var zoom : float = 0.25 # 0.52 # 0.16 # 0.24 #0.16 # 0.34 # 0.21 # 0.6
 const MIN_ZOOM := 0.1
 const MAX_ZOOM := 10.0
 
